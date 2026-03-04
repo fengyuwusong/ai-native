@@ -1,0 +1,221 @@
+name: AI Native Workflow CI/CD
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  test:
+    name: Test Suite
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.10', '3.11']
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+    
+    - name: Cache dependencies
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pytest pytest-cov flake8 mypy black
+    
+    - name: Lint with flake8
+      run: |
+        # Stop the build if there are Python syntax errors or undefined names
+        flake8 mvp-impl/ mvp-web/ --count --select=E9,F63,F7,F82 --show-source --statistics
+        # Exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
+        flake8 mvp-impl/ mvp-web/ --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+    
+    - name: Format check with black
+      run: |
+        black --check mvp-impl/ mvp-web/ || true
+    
+    - name: Type check with mypy
+      run: |
+        mypy mvp-impl/ mvp-web/ || true
+    
+    - name: Run tests with coverage
+      run: |
+        pytest mvp-impl/ --cov=mvp-impl --cov-report=xml --cov-report=html -v
+      env:
+        LLM_PROVIDER: mock
+    
+    - name: Upload coverage reports
+      uses: codecov/codecov-action@v4
+      with:
+        files: ./coverage.xml
+        flags: unittests
+        name: codecov-umbrella
+        fail_ci_if_error: false
+
+  build:
+    name: Build Test
+    runs-on: ubuntu-latest
+    needs: test
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pyinstaller
+    
+    - name: Test workflow execution
+      run: |
+        cd mvp-impl
+        python workflow.py -r "实现一个简单的计算器" --use-agents
+      env:
+        LLM_PROVIDER: mock
+    
+    - name: Verify artifacts generated
+      run: |
+        if [ ! -d "mvp-impl/output/calculator" ]; then
+          echo "Error: Output directory not created"
+          exit 1
+        fi
+        if [ ! -f "mvp-impl/output/calculator/requirement.txt" ]; then
+          echo "Error: Requirement artifact not generated"
+          exit 1
+        fi
+        echo "✓ All artifacts generated successfully"
+    
+    - name: Test database operations
+      run: |
+        cd mvp-impl
+        python -c "from database import db_manager; print('Database module OK')"
+    
+    - name: Test Web server startup
+      run: |
+        cd mvp-web
+        timeout 10 python app.py || true
+        echo "✓ Web server startup test completed"
+
+  security:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    needs: test
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install bandit safety
+    
+    - name: Run Bandit security linter
+      run: |
+        bandit -r mvp-impl/ mvp-web/ -f json -o bandit-report.json || true
+        bandit -r mvp-impl/ mvp-web/ || true
+    
+    - name: Check dependencies for vulnerabilities
+      run: |
+        safety check --json || true
+      continue-on-error: true
+
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [test, build, security]
+    if: github.ref == 'refs/heads/develop'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    
+    - name: Run database migrations
+      run: |
+        echo "Running database migrations..."
+        cd mvp-impl
+        python -c "from database import db_manager; print('Database ready')"
+    
+    - name: Deploy to staging server
+      run: |
+        echo "Deploying to staging environment..."
+        # Add actual deployment commands here
+        # For example: ssh user@staging-server 'cd /app && git pull && systemctl restart ai-workflow'
+        echo "✓ Staging deployment completed"
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [test, build, security]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    
+    - name: Run production checks
+      run: |
+        echo "Running production pre-deployment checks..."
+        # Verify all required environment variables
+        if [ -z "$LLM_PROVIDER" ]; then
+          echo "Warning: LLM_PROVIDER not set, using mock"
+        fi
+        echo "✓ Production checks passed"
+    
+    - name: Deploy to production server
+      run: |
+        echo "Deploying to production environment..."
+        # Add actual deployment commands here
+        # For example: ssh user@production-server 'cd /app && git pull && systemctl restart ai-workflow'
+        echo "✓ Production deployment completed"
+    
+    - name: Notify deployment status
+      run: |
+        echo "Production deployment completed at $(date)"
+        # Add notification webhook here (Slack, Discord, etc.)

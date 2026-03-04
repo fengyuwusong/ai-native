@@ -1,0 +1,241 @@
+# AI Native Workflow - Project Types Configuration
+# Defines different project types and their specific configurations
+
+project_types:
+  # Calculator - Simple demo project
+  calculator:
+    name: "Calculator App"
+    description: "Simple calculator with basic arithmetic operations"
+    category: "demo"
+    tech_stack:
+      language: "javascript"
+      framework: "vanilla"
+      test_framework: "jest"
+    agents:
+      - requirement
+      - prd_generation
+      - prd_validation
+      - design_generation
+      - code_generation
+    quality_requirements:
+      min_score: 80
+      dimensions:
+        completeness: 90
+        correctness: 85
+        clarity: 80
+        maintainability: 75
+    templates:
+      prd: "prd_templates/calculator.md"
+      design: "design_templates/simple_web_app.md"
+      code: "code_templates/vanilla_js/"
+  
+  # Web Application - General purpose
+  web_app:
+    name: "Web Application"
+    description: "Full-featured web application with frontend and backend"
+    category: "application"
+    tech_stack:
+      language: "typescript"
+      framework: "react"
+      backend: "node"
+      database: "postgresql"
+      test_framework: "jest"
+    agents:
+      - requirement
+      - prd_generation
+      - prd_validation
+      - design_generation
+      - architecture_design
+      - code_generation
+      - test_generation
+    quality_requirements:
+      min_score: 85
+      dimensions:
+        completeness: 90
+        correctness: 90
+        clarity: 85
+        maintainability: 85
+        security: 80
+        performance: 80
+    templates:
+      prd: "prd_templates/web_app.md"
+      design: "design_templates/web_app.md"
+      code: "code_templates/react_typescript/"
+  
+  # REST API - Backend service
+  rest_api:
+    name: "REST API Service"
+    description: "Backend API service with database integration"
+    category: "backend"
+    tech_stack:
+      language: "python"
+      framework: "fastapi"
+      database: "postgresql"
+      test_framework: "pytest"
+    agents:
+      - requirement
+      - prd_generation
+      - prd_validation
+      - design_generation
+      - api_design
+      - code_generation
+      - test_generation
+    quality_requirements:
+      min_score: 85
+      dimensions:
+        completeness: 90
+        correctness: 90
+        clarity: 85
+        maintainability: 85
+        security: 85
+        performance: 80
+    templates:
+      prd: "prd_templates/api.md"
+      design: "design_templates/api.md"
+      code: "code_templates/fastapi/"
+  
+  # CLI Tool - Command-line application
+  cli_tool:
+    name: "CLI Tool"
+    description: "Command-line interface tool for automation"
+    category: "tool"
+    tech_stack:
+      language: "python"
+      framework: "click"
+      test_framework: "pytest"
+    agents:
+      - requirement
+      - prd_generation
+      - prd_validation
+      - design_generation
+      - code_generation
+      - test_generation
+    quality_requirements:
+      min_score: 80
+      dimensions:
+        completeness: 85
+        correctness: 90
+        clarity: 90
+        maintainability: 80
+    templates:
+      prd: "prd_templates/cli.md"
+      design: "design_templates/cli.md"
+      code: "code_templates/python_cli/"
+  
+  # Library/Package - Reusable component
+  library:
+    name: "Library/Package"
+    description: "Reusable library or package for distribution"
+    category: "library"
+    tech_stack:
+      language: "typescript"
+      framework: "none"
+      test_framework: "jest"
+      package_manager: "npm"
+    agents:
+      - requirement
+      - prd_generation
+      - prd_validation
+      - design_generation
+      - api_design
+      - code_generation
+      - test_generation
+      - documentation
+    quality_requirements:
+      min_score: 90
+      dimensions:
+        completeness: 95
+        correctness: 95
+        clarity: 90
+        maintainability: 90
+        best_practices: 90
+    templates:
+      prd: "prd_templates/library.md"
+      design: "design_templates/library.md"
+      code: "code_templates/typescript_library/"
+
+# Agent configurations
+agents:
+  requirement:
+    name: "Requirement Analyst"
+    description: "Analyzes and structures user requirements"
+    enabled: true
+    
+  prd_generation:
+    name: "PRD Generator"
+    description: "Generates Product Requirement Document"
+    enabled: true
+    
+  prd_validation:
+    name: "PRD Validator"
+    description: "Validates PRD quality and completeness"
+    enabled: true
+    
+  design_generation:
+    name: "Design Generator"
+    description: "Generates technical design document"
+    enabled: true
+    
+  architecture_design:
+    name: "Architecture Designer"
+    description: "Designs system architecture for complex projects"
+    enabled: false  # Only for large projects
+    
+  api_design:
+    name: "API Designer"
+    description: "Designs RESTful API specifications"
+    enabled: false  # Only for API projects
+    
+  code_generation:
+    name: "Code Generator"
+    description: "Generates production-ready code"
+    enabled: true
+    
+  test_generation:
+    name: "Test Generator"
+    description: "Generates comprehensive test suites"
+    enabled: false  # Optional enhancement
+    
+  documentation:
+    name: "Documentation Generator"
+    description: "Generates comprehensive documentation"
+    enabled: false  # Optional enhancement
+
+# Quality scoring configuration
+quality_scoring:
+  enabled: true
+  auto_fail_threshold: 70
+  dimensions:
+    completeness:
+      weight: 1.0
+      description: "All required features and components are present"
+    correctness:
+      weight: 1.2
+      description: "Functionality works as expected without bugs"
+    consistency:
+      weight: 0.8
+      description: "Uniform style and patterns throughout"
+    clarity:
+      weight: 1.0
+      description: "Easy to understand and well-documented"
+    maintainability:
+      weight: 1.0
+      description: "Easy to modify and extend"
+    security:
+      weight: 1.1
+      description: "Follows security best practices"
+    performance:
+      weight: 0.9
+      description: "Efficient resource usage"
+    best_practices:
+      weight: 1.0
+      description: "Follows industry standards and conventions"
+
+# Output configuration
+output:
+  base_dir: "output"
+  version_control: true
+  history_limit: 10
+  formats:
+    - json
+    - markdown

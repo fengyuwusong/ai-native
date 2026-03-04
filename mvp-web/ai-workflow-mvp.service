@@ -1,0 +1,25 @@
+[Unit]
+Description=AI Native Workflow MVP Web Service
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/.openclaw/workspace/projects/ai-native-workflow-mvp/mvp-web
+ExecStart=/usr/bin/python3 /root/.openclaw/workspace/projects/ai-native-workflow-mvp/mvp-web/app.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ai-workflow-mvp
+
+# Environment
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/root/.openclaw/workspace/projects/ai-native-workflow-mvp/.env
+
+# Security
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

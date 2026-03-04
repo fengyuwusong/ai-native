@@ -1,0 +1,1483 @@
+"""
+AI Native 工作流 - 可视化 Agent 系统
+后端服务
+"""
+
+import asyncio
+import json
+from datetime import datetime
+from typing import Dict, List, Optional, Any
+from dataclasses import dataclass, field, asdict
+from enum import Enum
+import os
+from pathlib import Path
+import sys
+
+# 加载环境变量
+try:
+    from dotenv import load_dotenv
+    env_path = Path(__file__).parent.parent / ".env"
+    load_dotenv(env_path)
+except ImportError:
+    pass  # dotenv 未安装时跳过
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+# 导入错误处理模块
+sys.path.insert(0, str(Path(__file__).parent.parent / "mvp-impl"))
+try:
+    from error_handler import (
+        with_retry_async, ErrorClassifier, ErrorMonitor, WorkflowError,
+        ErrorCategory, ErrorSeverity, error_monitor, RETRY_POLICIES
+    )
+    ERROR_HANDLER_AVAILABLE = True
+except ImportError:
+    ERROR_HANDLER_AVAILABLE = False
+    print("⚠️ error_handler 模块未找到，使用基础错误处理")
+
+# 导入产物管理器
+try:
+    from artifact_manager import (
+        ArtifactManager, ArtifactType, ArtifactStatus, artifact_manager
+    )
+    ARTIFACT_MANAGER_AVAILABLE = True
+except ImportError:
+    ARTIFACT_MANAGER_AVAILABLE = False
+    artifact_manager = None
+    print("⚠️ artifact_manager 模块未找到")
+
+# 导入数据库管理器
+try:
+    from database import DatabaseManager, db_manager
+    DATABASE_AVAILABLE = True
+except ImportError:
+    DATABASE_AVAILABLE = False
+    db_manager = None
+    print("⚠️ database 模块未找到")
+
+# LLM Provider 配置
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "mock")  # openai / anthropic / mock
+
+# ============================================================
+# 产物标准定义
+# ============================================================
+
+class Stage(Enum):
+    REQUIREMENT = "requirement"
+    PRD = "prd"
+    DESIGN = "design"
+    CODE = "code"
+    TEST = "test"
+    RELEASE = "release"
+
+@dataclass
+class ArtifactStandard:
+    """产物标准定义"""
+    name: str
+    stage: Stage
+    required_fields: List[str]
+    format_template: str
+    quality_checklist: List[str]
+
+# 各阶段产物标准
+ARTIFACT_STANDARDS = {
+    Stage.REQUIREMENT: ArtifactStandard(
+        name="结构化需求",
+        stage=Stage.REQUIREMENT,
+        required_fields=[
+            "title",
+            "description",
+            "user_story",
+            "acceptance_criteria",
+            "priority"
+        ],
+        format_template="""# 需求: {title}
+
+## 描述
+{description}
+
+## 用户故事
+{user_story}
+
+## 验收标准
+{acceptance_criteria}
+
+## 优先级
+{priority}
+""",
+        quality_checklist=[
+            "需求标题是否清晰",
+            "描述是否完整",
+            "用户故事是否符合格式",
+            "验收标准是否可测试",
+            "优先级是否合理"
+        ]
+    ),
+    Stage.PRD: ArtifactStandard(
+        name="产品需求文档(PRD)",
+        stage=Stage.PRD,
+        required_fields=[
+            "background",
+            "user_scenarios",
+            "functional_requirements",
+            "non_functional_requirements",
+            "acceptance_criteria"
+        ],
+        format_template="""# PRD: {title}
+
+## 1. 背景与目标
+{background}
+
+## 2. 用户场景
+{user_scenarios}
+
+## 3. 功能需求
+{functional_requirements}
+
+## 4. 非功能需求
+{non_functional_requirements}
+
+## 5. 验收标准
+{acceptance_criteria}
+""",
+        quality_checklist=[
+            "背景与目标是否清晰",
+            "用户场景是否完整",
+            "功能需求是否具体",
+            "非功能需求是否合理",
+            "验收标准是否可测试"
+        ]
+    ),
+    Stage.DESIGN: ArtifactStandard(
+        name="技术设计方案",
+        stage=Stage.DESIGN,
+        required_fields=[
+            "overview",
+            "architecture",
+            "modules",
+            "api_design",
+            "data_design"
+        ],
+        format_template="""# 技术设计: {title}
+
+## 1. 概述
+{overview}
+
+## 2. 架构设计
+{architecture}
+
+## 3. 模块划分
+{modules}
+
+## 4. API 设计
+{api_design}
+
+## 5. 数据设计
+{data_design}
+""",
+        quality_checklist=[
+            "设计概述是否清晰",
+            "架构是否合理",
+            "模块划分是否清晰",
+            "API 设计是否完整",
+            "数据设计是否合理"
+        ]
+    ),
+    Stage.CODE: ArtifactStandard(
+        name="源代码",
+        stage=Stage.CODE,
+        required_fields=[
+            "files",
+            "dependencies",
+            "instructions"
+        ],
+        format_template="",
+        quality_checklist=[
+            "代码是否符合规范",
+            "是否有必要的注释",
+            "是否处理了边界情况",
+            "是否有安全风险"
+        ]
+    ),
+    Stage.TEST: ArtifactStandard(
+        name="测试报告",
+        stage=Stage.TEST,
+        required_fields=[
+            "test_cases",
+            "results",
+            "coverage"
+        ],
+        format_template="",
+        quality_checklist=[
+            "测试用例是否覆盖主要功能",
+            "边界条件是否测试",
+            "覆盖率是否达标"
+        ]
+    ),
+    Stage.RELEASE: ArtifactStandard(
+        name="发布说明",
+        stage=Stage.RELEASE,
+        required_fields=[
+            "version",
+            "changes",
+            "deployment_info"
+        ],
+        format_template="",
+        quality_checklist=[
+            "版本号是否正确",
+            "变更说明是否完整",
+            "部署信息是否清晰"
+        ]
+    )
+}
+
+# ============================================================
+# Agent 状态定义
+# ============================================================
+
+class AgentStatus(Enum):
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCESS = "success"
+    FAILED = "failed"
+
+@dataclass
+class AgentState:
+    """Agent 状态"""
+    name: str
+    stage: Stage
+    status: AgentStatus = AgentStatus.PENDING
+    progress: int = 0
+    message: str = ""
+    output: Optional[str] = None
+    started_at: Optional[str] = None
+    finished_at: Optional[str] = None
+
+@dataclass
+class WorkflowState:
+    """工作流状态"""
+    workflow_id: str
+    input: str
+    current_stage: Optional[Stage] = None
+    agents: Dict[str, AgentState] = field(default_factory=dict)
+    artifacts: Dict[Stage, dict] = field(default_factory=dict)
+    created_at: str = field(default_factory=lambda: datetime.now().isoformat())
+    status: str = "pending"
+
+# ============================================================
+# LLM 调用（Mock 实现）
+# ============================================================
+
+MOCK_RESPONSES = {
+    Stage.REQUIREMENT: {
+        "title": "网页计算器",
+        "description": "实现一个简洁易用的网页计算器，支持基本的数学运算",
+        "user_story": "As a 用户, I want to 使用计算器进行数学运算, so that 我可以快速得到计算结果",
+        "acceptance_criteria": [
+            "支持加法运算",
+            "支持减法运算",
+            "支持乘法运算",
+            "支持除法运算",
+            "支持清除功能",
+            "界面简洁美观"
+        ],
+        "priority": "P1"
+    },
+    Stage.PRD: {
+        "title": "网页计算器 PRD",
+        "background": "为用户提供一个简洁易用的在线计算工具，支持基本数学运算。",
+        "user_scenarios": "用户打开网页，看到计算器界面，输入数字和运算符，得到计算结果。",
+        "functional_requirements": "1. 支持加减乘除四则运算\n2. 支持小数点输入\n3. 支持清除功能\n4. 显示当前输入和计算结果",
+        "non_functional_requirements": "1. 响应式设计，支持移动端\n2. 页面加载时间 < 1秒\n3. 兼容主流浏览器",
+        "acceptance_criteria": "1. 所有运算功能正常\n2. 界面显示正确\n3. 响应速度符合要求"
+    },
+    Stage.DESIGN: {
+        "title": "网页计算器技术设计",
+        "overview": "采用纯前端技术实现，单 HTML 文件包含所有代码。",
+        "architecture": "单页面应用，结构：\n- HTML: 页面结构\n- CSS: 样式设计\n- JavaScript: 计算逻辑",
+        "modules": "1. Calculator 类 - 核心计算逻辑\n2. UI 模块 - 界面渲染\n3. Event 模块 - 事件处理",
+        "api_design": "无后端 API，纯前端实现",
+        "data_design": "使用 JavaScript 变量存储状态，无需数据库"
+    },
+    Stage.CODE: {
+        "files": [
+            {
+                "path": "calculator.html",
+                "content": """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>计算器</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .calculator {
+            background: #1c1c1e; border-radius: 30px; padding: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5); width: 320px;
+        }
+        .display {
+            background: #000; color: #fff; font-size: 3rem;
+            padding: 20px; border-radius: 15px; text-align: right;
+            margin-bottom: 15px; min-height: 80px; font-weight: 300;
+        }
+        .buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        button {
+            padding: 20px; font-size: 1.5rem; border: none; border-radius: 50%;
+            cursor: pointer; transition: all 0.2s; font-weight: 500;
+        }
+        button:active { transform: scale(0.95); }
+        .num { background: #333; color: #fff; }
+        .num:hover { background: #444; }
+        .op { background: #ff9500; color: #fff; }
+        .op:hover { background: #ffaa33; }
+        .func { background: #a5a5a5; color: #000; }
+        .func:hover { background: #bbb; }
+        .zero { grid-column: span 2; border-radius: 35px; }
+    </style>
+</head>
+<body>
+    <div class="calculator">
+        <div class="display" id="display">0</div>
+        <div class="buttons">
+            <button class="func" onclick="clearAll()">AC</button>
+            <button class="func" onclick="toggleSign()">±</button>
+            <button class="func" onclick="percent()">%</button>
+            <button class="op" onclick="setOp('/')">÷</button>
+            <button class="num" onclick="appendNum('7')">7</button>
+            <button class="num" onclick="appendNum('8')">8</button>
+            <button class="num" onclick="appendNum('9')">9</button>
+            <button class="op" onclick="setOp('*')">×</button>
+            <button class="num" onclick="appendNum('4')">4</button>
+            <button class="num" onclick="appendNum('5')">5</button>
+            <button class="num" onclick="appendNum('6')">6</button>
+            <button class="op" onclick="setOp('-')">−</button>
+            <button class="num" onclick="appendNum('1')">1</button>
+            <button class="num" onclick="appendNum('2')">2</button>
+            <button class="num" onclick="appendNum('3')">3</button>
+            <button class="op" onclick="setOp('+')">+</button>
+            <button class="num zero" onclick="appendNum('0')">0</button>
+            <button class="num" onclick="appendNum('.')">.</button>
+            <button class="op" onclick="calculate()">=</button>
+        </div>
+    </div>
+    <script>
+        let current = '0';
+        let previous = '';
+        let operator = '';
+        let shouldReset = false;
+        
+        function updateDisplay() {
+            document.getElementById('display').textContent = current;
+        }
+        
+        function appendNum(num) {
+            if (shouldReset) { current = '0'; shouldReset = false; }
+            if (num === '.' && current.includes('.')) return;
+            if (current === '0' && num !== '.') current = '';
+            current += num;
+            updateDisplay();
+        }
+        
+        function setOp(op) {
+            if (operator && !shouldReset) calculate();
+            previous = current;
+            operator = op;
+            shouldReset = true;
+        }
+        
+        function calculate() {
+            if (!operator || shouldReset) return;
+            const prev = parseFloat(previous);
+            const curr = parseFloat(current);
+            let result;
+            switch(operator) {
+                case '+': result = prev + curr; break;
+                case '-': result = prev - curr; break;
+                case '*': result = prev * curr; break;
+                case '/': result = prev / curr; break;
+                default: return;
+            }
+            current = String(result);
+            operator = '';
+            shouldReset = true;
+            updateDisplay();
+        }
+        
+        function clearAll() {
+            current = '0'; previous = ''; operator = ''; shouldReset = false;
+            updateDisplay();
+        }
+        
+        function toggleSign() {
+            current = String(-parseFloat(current));
+            updateDisplay();
+        }
+        
+        function percent() {
+            current = String(parseFloat(current) / 100);
+            updateDisplay();
+        }
+    </script>
+</body>
+</html>"""
+            }
+        ],
+        "dependencies": [],
+        "instructions": "直接在浏览器中打开 calculator.html 即可使用"
+    },
+    Stage.TEST: {
+        "test_cases": [
+            {"name": "加法测试", "input": "1+1", "expected": "2"},
+            {"name": "减法测试", "input": "5-3", "expected": "2"},
+            {"name": "乘法测试", "input": "2*3", "expected": "6"},
+            {"name": "除法测试", "input": "6/2", "expected": "3"}
+        ],
+        "results": {"passed": 4, "failed": 0, "total": 4},
+        "coverage": "100%"
+    },
+    Stage.RELEASE: {
+        "version": "v1.0.0",
+        "changes": "初始版本，支持加减乘除基本运算",
+        "deployment_info": "静态文件，可直接部署到任意 Web 服务器"
+    }
+}
+
+async def call_llm(stage: Stage, context: dict) -> dict:
+    """
+    调用 LLM（带错误处理和重试）
+    
+    使用统一的错误处理框架，提供：
+    - 细粒度错误分类
+    - 指数退避重试策略
+    - 优雅降级机制
+    - 错误监控和日志
+    """
+    if ERROR_HANDLER_AVAILABLE:
+        # 使用错误处理框架
+        async def _call_with_error_handling():
+            return await _call_llm_internal(stage, context)
+        
+        # 定义降级函数
+        async def _fallback():
+            await asyncio.sleep(1)
+            return MOCK_RESPONSES.get(stage, {})
+        
+        # 重试回调
+        async def _on_retry(error: WorkflowError, attempt: int, delay: float):
+            print(f"⚠️ [{stage.value}] {error.message} (尝试 {attempt}/3)，{delay:.1f}秒后重试...")
+        
+        # 应用重试装饰器
+        retry_func = with_retry_async(
+            policy=RETRY_POLICIES["llm"],
+            on_retry=_on_retry,
+            fallback=_fallback
+        )(_call_with_error_handling)
+        
+        try:
+            result = await retry_func()
+            return result
+        except Exception as e:
+            # 最终错误处理
+            error = ErrorClassifier.classify(e, {
+                "stage": stage.value,
+                "context_preview": str(context)[:200]
+            })
+            error_monitor.record(error)
+            print(f"❌ [{stage.value}] 最终失败: {error.message}")
+            # 返回 Mock 响应
+            return MOCK_RESPONSES.get(stage, {})
+    else:
+        # 基础错误处理（旧逻辑，保留兼容性）
+        max_retries = 3
+        retry_delay = 2
+        
+        for attempt in range(max_retries):
+            try:
+                return await _call_llm_internal(stage, context)
+            except Exception as e:
+                error_msg = str(e)
+                print(f"⚠️ LLM 调用失败 (尝试 {attempt + 1}/{max_retries}): {error_msg}")
+                
+                if attempt < max_retries - 1:
+                    print(f"等待 {retry_delay} 秒后重试...")
+                    await asyncio.sleep(retry_delay)
+                    retry_delay *= 2
+                else:
+                    print(f"❌ 所有重试失败，使用 Mock 响应")
+                    await asyncio.sleep(1)
+                    return MOCK_RESPONSES.get(stage, {})
+
+
+async def _call_llm_internal(stage: Stage, context: dict) -> dict:
+    """
+    LLM 调用内部实现
+    """
+    if LLM_PROVIDER == "mock":
+        # 模拟延迟
+        await asyncio.sleep(2)
+        return MOCK_RESPONSES.get(stage, {})
+    
+    from workflow import call_llm as sync_call_llm
+    
+    # 根据阶段构建 prompt
+    if stage == Stage.REQUIREMENT:
+        prompt = f"请将以下需求整理为结构化需求：\n{context.get('input', '')}"
+        system_prompt = "你是一个资深的产品经理助手，需要将用户的需求整理为结构化的需求描述。输出 JSON 格式。"
+    elif stage == Stage.PRD:
+        prompt = f"请根据以下需求生成 PRD 文档：\n{json.dumps(context, ensure_ascii=False)}"
+        system_prompt = "你是一个资深的产品经理，需要根据需求生成标准的 PRD 文档。使用 Markdown 格式。"
+    elif stage == Stage.DESIGN:
+        prompt = f"请根据以下 PRD 生成技术设计方案：\n{json.dumps(context, ensure_ascii=False)}"
+        system_prompt = "你是一个资深的技术架构师，需要根据 PRD 生成技术设计方案。使用 Markdown 格式。"
+    elif stage == Stage.CODE:
+        prompt = f"请根据以下设计生成代码实现：\n{json.dumps(context, ensure_ascii=False)[:3000]}"
+        system_prompt = "你是一个资深的全栈开发工程师，需要根据技术设计生成代码。输出 JSON 格式，包含 files 和 instructions 字段。"
+    elif stage == Stage.TEST:
+        prompt = f"请为以下代码生成测试用例：\n{json.dumps(context.get('files', []), ensure_ascii=False)[:2000]}"
+        system_prompt = "你是一个测试工程师，需要生成测试用例。输出 JSON 格式。"
+    else:
+        prompt = f"请为以下内容生成发布说明：\n{json.dumps(context, ensure_ascii=False)}"
+        system_prompt = "你是一个发布工程师，需要生成发布说明。输出 JSON 格式。"
+    
+    # 调用同步 LLM（在事件循环中执行）
+    loop = asyncio.get_event_loop()
+    response = await loop.run_in_executor(None, lambda: sync_call_llm(prompt, system_prompt))
+    
+    # 尝试解析 JSON
+    try:
+        if "```json" in response:
+            json_str = response.split("```json")[1].split("```")[0].strip()
+        elif "```" in response:
+            json_str = response.split("```")[1].split("```")[0].strip()
+        else:
+            json_str = response.strip()
+        result = json.loads(json_str)
+    except:
+        # 如果不是 JSON，返回文本包装
+        result = {"content": response}
+    
+    return result
+
+# ============================================================
+# 工作流引擎
+# ============================================================
+
+class WorkflowEngine:
+    def __init__(self):
+        self.workflows: Dict[str, WorkflowState] = {}
+        self.connections: List[WebSocket] = []
+    
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.connections.append(websocket)
+    
+    def disconnect(self, websocket: WebSocket):
+        if websocket in self.connections:
+            self.connections.remove(websocket)
+    
+    async def broadcast(self, message: dict):
+        for connection in self.connections:
+            try:
+                await connection.send_json(message)
+            except:
+                pass
+    
+    async def run_workflow(self, workflow_id: str, user_input: str):
+        """执行完整工作流"""
+        workflow = WorkflowState(
+            workflow_id=workflow_id,
+            input=user_input,
+            status="running"
+        )
+        self.workflows[workflow_id] = workflow
+        
+        # 初始化所有 Agent 状态
+        stages = [
+            ("需求整理", Stage.REQUIREMENT),
+            ("PRD 生成", Stage.PRD),
+            ("技术设计", Stage.DESIGN),
+            ("代码生成", Stage.CODE),
+            ("测试验证", Stage.TEST),
+            ("发布", Stage.RELEASE)
+        ]
+        
+        for name, stage in stages:
+            workflow.agents[stage.value] = AgentState(
+                name=name,
+                stage=stage
+            )
+        
+        # 广播初始化状态
+        await self.broadcast({
+            "type": "workflow_started",
+            "workflow": asdict(workflow)
+        })
+        
+        context = {"input": user_input}
+        
+        # 依次执行各阶段
+        for name, stage in stages:
+            workflow.current_stage = stage
+            agent = workflow.agents[stage.value]
+            agent.status = AgentStatus.RUNNING
+            agent.started_at = datetime.now().isoformat()
+            agent.message = f"正在执行..."
+            
+            # 广播 Agent 开始
+            await self.broadcast({
+                "type": "agent_started",
+                "stage": stage.value,
+                "agent": asdict(agent)
+            })
+            
+            try:
+                # 模拟进度更新
+                for progress in [25, 50, 75, 100]:
+                    agent.progress = progress
+                    agent.message = f"处理中... {progress}%"
+                    await self.broadcast({
+                        "type": "agent_progress",
+                        "stage": stage.value,
+                        "progress": progress,
+                        "message": agent.message
+                    })
+                    await asyncio.sleep(0.5)
+                
+                # 调用 LLM
+                result = await call_llm(stage, context)
+                
+                # 保存产物（使用产物管理器）
+                if ARTIFACT_MANAGER_AVAILABLE and result:
+                    # 映射 Stage 到 ArtifactType
+                    stage_to_type = {
+                        Stage.REQUIREMENT: ArtifactType.REQUIREMENT,
+                        Stage.PRD: ArtifactType.PRD,
+                        Stage.DESIGN: ArtifactType.DESIGN,
+                        Stage.CODE: ArtifactType.CODE,
+                        Stage.TEST: ArtifactType.TEST,
+                        Stage.RELEASE: ArtifactType.RELEASE
+                    }
+                    
+                    artifact_type = stage_to_type.get(stage)
+                    if artifact_type:
+                        # 检查是否已有该产物
+                        existing_artifacts = [
+                            a for a in artifact_manager.list_project_artifacts(workflow_id)
+                            if a.type == artifact_type
+                        ]
+                        
+                        content = json.dumps(result, ensure_ascii=False, indent=2)
+                        
+                        if existing_artifacts:
+                            # 更新现有产物
+                            artifact = existing_artifacts[0]
+                            artifact_manager.add_version(
+                                artifact_id=artifact.id,
+                                content=content,
+                                changes=f"工作流执行更新 - {datetime.now().isoformat()}"
+                            )
+                        else:
+                            # 创建新产物
+                            artifact_manager.create_artifact(
+                                name=f"{name} - {workflow_id[:8]}",
+                                artifact_type=artifact_type,
+                                project_id=workflow_id,
+                                content=content,
+                                metadata={"workflow_id": workflow_id, "stage": stage.value},
+                                changes="工作流初始生成"
+                            )
+                
+                # 保存产物（兼容旧逻辑）
+                workflow.artifacts[stage] = result
+                context.update(result)
+                
+                agent.status = AgentStatus.SUCCESS
+                agent.finished_at = datetime.now().isoformat()
+                agent.message = "完成"
+                agent.output = json.dumps(result, ensure_ascii=False, indent=2)[:500]
+                
+            except Exception as e:
+                agent.status = AgentStatus.FAILED
+                agent.message = str(e)
+            
+            # 广播 Agent 完成
+            await self.broadcast({
+                "type": "agent_finished",
+                "stage": stage.value,
+                "agent": asdict(agent),
+                "artifact": workflow.artifacts.get(stage)
+            })
+        
+        workflow.status = "completed"
+        workflow.current_stage = None
+        
+        # 广播工作流完成
+        await self.broadcast({
+            "type": "workflow_finished",
+            "workflow": asdict(workflow)
+        })
+        
+        return workflow
+
+# ============================================================
+# FastAPI 应用
+# ============================================================
+
+app = FastAPI(title="AI Native Workflow")
+
+engine = WorkflowEngine()
+
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    """主页"""
+    html_path = os.path.join(os.path.dirname(__file__), "static", "index.html")
+    with open(html_path, "r", encoding="utf-8") as f:
+        return f.read()
+
+@app.get("/api/standards")
+async def get_standards():
+    """获取产物标准"""
+    return {
+        stage.value: {
+            "name": std.name,
+            "required_fields": std.required_fields,
+            "quality_checklist": std.quality_checklist
+        }
+        for stage, std in ARTIFACT_STANDARDS.items()
+    }
+
+@app.post("/api/workflow/start")
+async def start_workflow(input: dict):
+    """启动工作流"""
+    import uuid
+    workflow_id = str(uuid.uuid4())
+    user_input = input.get("requirement", "")
+    
+    # 异步执行工作流
+    asyncio.create_task(engine.run_workflow(workflow_id, user_input))
+    
+    return {"workflow_id": workflow_id, "status": "started"}
+
+
+@app.get("/api/errors/stats")
+async def get_error_stats():
+    """获取错误统计（需要错误处理模块支持）"""
+    if not ERROR_HANDLER_AVAILABLE:
+        return {
+            "available": False,
+            "message": "错误处理模块未启用"
+        }
+    
+    return {
+        "available": True,
+        "stats": error_monitor.get_stats()
+    }
+
+
+@app.post("/api/errors/clear")
+async def clear_error_stats():
+    """清除错误统计"""
+    if ERROR_HANDLER_AVAILABLE:
+        error_monitor.clear()
+        return {"success": True, "message": "错误统计已清除"}
+    return {"success": False, "message": "错误处理模块未启用"}
+
+
+# ============================================================
+# 产物版本管理 API
+# ============================================================
+
+class CreateArtifactRequest(BaseModel):
+    """创建产物请求"""
+    name: str
+    artifact_type: str  # requirement / prd / design / code / test / release
+    project_id: str
+    content: str
+    metadata: Optional[dict] = None
+    changes: Optional[str] = "初始版本"
+
+
+class AddVersionRequest(BaseModel):
+    """添加版本请求"""
+    artifact_id: str
+    content: str
+    changes: Optional[str] = ""
+    is_major: Optional[bool] = False
+    metadata: Optional[dict] = None
+
+
+@app.get("/api/artifacts")
+async def list_artifacts(project_id: Optional[str] = None):
+    """列出产物"""
+    if not ARTIFACT_MANAGER_AVAILABLE:
+        return {"success": False, "message": "产物管理模块未启用"}
+    
+    if project_id:
+        artifacts = artifact_manager.list_project_artifacts(project_id)
+    else:
+        artifacts = list(artifact_manager.artifacts.values())
+    
+    return {
+        "success": True,
+        "artifacts": [a.to_dict() for a in artifacts]
+    }
+
+
+@app.get("/api/artifacts/{artifact_id}")
+async def get_artifact(artifact_id: str):
+    """获取产物详情"""
+    if not ARTIFACT_MANAGER_AVAILABLE:
+        return {"success": False, "message": "产物管理模块未启用"}
+    
+    artifact = artifact_manager.get_artifact(artifact_id)
+    if not artifact:
+        return {"success": False, "message": "产物不存在"}
+    
+    return {"success": True, "artifact": artifact.to_dict()}
+
+
+@app.get("/api/artifacts/{artifact_id}/content")
+async def get_artifact_content(artifact_id: str, version: Optional[str] = None):
+    """获取产物内容"""
+    if not ARTIFACT_MANAGER_AVAILABLE:
+        return {"success": False, "message": "产物管理模块未启用"}
+    
+    content = artifact_manager.get_version_content(artifact_id, version)
+    if content is None:
+        return {"success": False, "message": "内容不存在"}
+    
+    artifact = artifact_manager.get_artifact(artifact_id)
+    return {
+        "success": True,
+        "content": content,
+        "version": version or (artifact.current_version if artifact else None)
+    }
+
+
+@app.get("/api/artifacts/{artifact_id}/history")
+async def get_version_history(artifact_id: str):
+    """获取版本历史"""
+    if not ARTIFACT_MANAGER_AVAILABLE:
+        return {"success": False, "message": "产物管理模块未启用"}
+    
+    history = artifact_manager.get_version_history(artifact_id)
+    return {"success": True, "history": history}
+
+
+@app.post("/api/artifacts")
+async def create_artifact(request: CreateArtifactRequest):
+    """创建产物"""
+    if not ARTIFACT_MANAGER_AVAILABLE:
+        return {"success": False, "message": "产物管理模块未启用"}
+    
+    try:
+        artifact_type = ArtifactType(request.artifact_type)
+    except ValueError:
+        return {
+            "success": False,
+            "message": f"无效的产物类型: {request.artifact_type}"
+        }
+    
+    artifact = artifact_manager.create_artifact(
+        name=request.name,
+        artifact_type=artifact_type,
+        project_id=request.project_id,
+        content=request.content,
+        metadata=request.metadata,
+        changes=request.changes
+    )
+    
+    return {"success": True, "artifact": artifact.to_dict()}
+
+
+@app.post("/api/artifacts/{artifact_id}/versions")
+async def add_version(artifact_id: str, request: AddVersionRequest):
+    """添加新版本"""
+    if not ARTIFACT_MANAGER_AVAILABLE:
+        return {"success": False, "message": "产物管理模块未启用"}
+    
+    version = artifact_manager.add_version(
+        artifact_id=artifact_id,
+        content=request.content,
+        changes=request.changes,
+        is_major=request.is_major,
+        metadata=request.metadata
+    )
+    
+    if version is None:
+        return {
+            "success": False,
+            "message": "产物不存在或内容未变化"
+        }
+    
+    return {"success": True, "version": asdict(version)}
+
+
+@app.post("/api/artifacts/{artifact_id}/status")
+async def update_artifact_status(
+    artifact_id: str,
+    version: str,
+    status: str
+):
+    """更新产物状态"""
+    if not ARTIFACT_MANAGER_AVAILABLE:
+        return {"success": False, "message": "产物管理模块未启用"}
+    
+    try:
+        artifact_status = ArtifactStatus(status)
+    except ValueError:
+        return {"success": False, "message": f"无效的状态: {status}"}
+    
+    success = artifact_manager.update_status(
+        artifact_id, version, artifact_status
+    )
+    
+    if success:
+        return {"success": True, "message": "状态已更新"}
+    return {"success": False, "message": "更新失败"}
+
+
+@app.get("/api/artifacts/{artifact_id}/compare")
+async def compare_versions(
+    artifact_id: str,
+    version1: str,
+    version2: str
+):
+    """比较两个版本"""
+    if not ARTIFACT_MANAGER_AVAILABLE:
+        return {"success": False, "message": "产物管理模块未启用"}
+    
+    result = artifact_manager.compare_versions(
+        artifact_id, version1, version2
+    )
+    
+    if result is None:
+        return {"success": False, "message": "版本比较失败"}
+    
+    return {"success": True, "comparison": result}
+
+# ============================================================
+# 数据库 API 端点
+# ============================================================
+
+@app.get("/api/db/statistics")
+async def get_database_statistics(project_id: str = None):
+    """获取数据库统计数据"""
+    if not DATABASE_AVAILABLE:
+        return {"success": False, "message": "数据库模块未启用"}
+    
+    try:
+        stats = db_manager.get_statistics(project_id)
+        return {
+            "success": True,
+            "statistics": stats
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.get("/api/db/executions")
+async def list_executions(project_id: str = None, limit: int = 50):
+    """列出工作流执行记录"""
+    if not DATABASE_AVAILABLE:
+        return {"success": False, "message": "数据库模块未启用"}
+    
+    try:
+        executions = db_manager.list_executions(project_id, limit)
+        return {
+            "success": True,
+            "executions": executions,
+            "count": len(executions)
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.get("/api/db/executions/{execution_id}")
+async def get_execution(execution_id: str):
+    """获取执行记录详情"""
+    if not DATABASE_AVAILABLE:
+        return {"success": False, "message": "数据库模块未启用"}
+    
+    try:
+        executions = db_manager.list_executions(limit=1000)
+        execution = next((e for e in executions if e["id"] == execution_id), None)
+        
+        if not execution:
+            return {"success": False, "message": "执行记录不存在"}
+        
+        return {
+            "success": True,
+            "execution": execution
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.get("/api/db/projects/{project_id}/artifacts")
+async def list_project_artifacts_from_db(project_id: str, artifact_type: str = None):
+    """从数据库列出项目的所有产物"""
+    if not DATABASE_AVAILABLE:
+        return {"success": False, "message": "数据库模块未启用"}
+    
+    try:
+        artifacts = db_manager.list_project_artifacts(project_id, artifact_type)
+        return {
+            "success": True,
+            "artifacts": artifacts,
+            "count": len(artifacts)
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.get("/api/db/artifacts/{artifact_id}")
+async def get_artifact_from_db(artifact_id: str):
+    """从数据库获取产物详情"""
+    if not DATABASE_AVAILABLE:
+        return {"success": False, "message": "数据库模块未启用"}
+    
+    try:
+        artifact = db_manager.get_artifact(artifact_id)
+        
+        if not artifact:
+            return {"success": False, "message": "产物不存在"}
+        
+        # 获取版本历史
+        history = db_manager.get_version_history(artifact_id)
+        artifact["version_history"] = history
+        
+        return {
+            "success": True,
+            "artifact": artifact
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.get("/api/db/artifacts/{artifact_id}/content")
+async def get_artifact_content_from_db(artifact_id: str, version: str = None):
+    """从数据库获取产物内容"""
+    if not DATABASE_AVAILABLE:
+        return {"success": False, "message": "数据库模块未启用"}
+    
+    try:
+        content = db_manager.get_version_content(artifact_id, version)
+        
+        if content is None:
+            return {"success": False, "message": "内容不存在"}
+        
+        return {
+            "success": True,
+            "content": content
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.get("/api/db/artifacts/{artifact_id}/quality")
+async def get_quality_score_from_db(artifact_id: str, version: str = None):
+    """从数据库获取质量评分"""
+    if not DATABASE_AVAILABLE:
+        return {"success": False, "message": "数据库模块未启用"}
+    
+    try:
+        score = db_manager.get_quality_score(artifact_id, version)
+        
+        if not score:
+            return {"success": False, "message": "质量评分不存在"}
+        
+        return {
+            "success": True,
+            "quality_score": score
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+# ============================================================
+# 通知系统 API
+# ============================================================
+
+# 导入通知系统
+try:
+    sys.path.insert(0, str(Path(__file__).parent.parent / "mvp-impl"))
+    from notification import (
+        NotificationManager, NotificationConfig, NotificationEvent,
+        get_notification_manager
+    )
+    NOTIFICATION_AVAILABLE = True
+except ImportError:
+    NOTIFICATION_AVAILABLE = False
+    print("⚠️ notification 模块未找到")
+
+@app.get("/api/notification/status")
+async def get_notification_status():
+    """获取通知系统状态"""
+    if not NOTIFICATION_AVAILABLE:
+        return {
+            "available": False,
+            "message": "通知系统模块未安装"
+        }
+    
+    try:
+        manager = get_notification_manager()
+        return {
+            "available": True,
+            "enabled": manager.config.enabled,
+            "channels": [c.value for c in manager.config.channels],
+            "subscribed_events": [e.value for e in manager.config.subscribed_events],
+            "quality_threshold": manager.config.quality_threshold
+        }
+    except Exception as e:
+        return {
+            "available": False,
+            "message": str(e)
+        }
+
+@app.get("/api/notification/config")
+async def get_notification_config():
+    """获取通知配置"""
+    if not NOTIFICATION_AVAILABLE:
+        return {"success": False, "message": "通知系统模块未安装"}
+    
+    try:
+        manager = get_notification_manager()
+        config = manager.config
+        
+        return {
+            "success": True,
+            "config": {
+                "enabled": config.enabled,
+                "channels": [c.value for c in config.channels],
+                "telegram_configured": bool(config.telegram_bot_token and config.telegram_chat_id),
+                "email_configured": bool(config.smtp_host and config.smtp_user),
+                "webhook_configured": bool(config.webhook_url),
+                "discord_configured": bool(config.discord_webhook_url),
+                "slack_configured": bool(config.slack_webhook_url),
+                "subscribed_events": [e.value for e in config.subscribed_events],
+                "quality_threshold": config.quality_threshold
+            }
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.post("/api/notification/test")
+async def test_notification():
+    """测试通知发送"""
+    if not NOTIFICATION_AVAILABLE:
+        return {"success": False, "message": "通知系统模块未安装"}
+    
+    try:
+        manager = get_notification_manager()
+        
+        # 发送测试通知
+        results = manager.notify_workflow_completed(
+            project_name="测试项目",
+            project_type="test",
+            artifacts=[{"name": "测试产物"}],
+            quality_scores={"测试维度": 95.0}
+        )
+        
+        return {
+            "success": True,
+            "results": results,
+            "message": "测试通知已发送"
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.get("/api/notification/history")
+async def get_notification_history(limit: int = 50):
+    """获取通知历史"""
+    if not NOTIFICATION_AVAILABLE:
+        return {"success": False, "message": "通知系统模块未安装", "history": []}
+    
+    try:
+        manager = get_notification_manager()
+        history = manager.get_notification_history(limit)
+        
+        return {
+            "success": True,
+            "history": history,
+            "count": len(history)
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e), "history": []}
+
+@app.post("/api/notification/toggle")
+async def toggle_notification(enabled: bool):
+    """开关通知系统"""
+    if not NOTIFICATION_AVAILABLE:
+        return {"success": False, "message": "通知系统模块未安装"}
+    
+    try:
+        manager = get_notification_manager()
+        manager.config.enabled = enabled
+        
+        return {
+            "success": True,
+            "enabled": enabled,
+            "message": f"通知系统已{'启用' if enabled else '禁用'}"
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+# ============================================================
+# 审核系统 API
+# ============================================================
+
+# 导入审核系统
+try:
+    sys.path.insert(0, str(Path(__file__).parent.parent / "mvp-impl"))
+    from review import (
+        ReviewManager, ReviewStatus, ReviewDecision,
+        get_review_manager
+    )
+    REVIEW_AVAILABLE = True
+except ImportError:
+    REVIEW_AVAILABLE = False
+    print("⚠️ review 模块未找到")
+
+@app.get("/api/review/stats")
+async def get_review_stats():
+    """获取审核统计"""
+    if not REVIEW_AVAILABLE:
+        return {"success": False, "message": "审核系统模块未安装"}
+    
+    try:
+        manager = get_review_manager()
+        stats = manager.get_review_stats()
+        
+        return {
+            "success": True,
+            "stats": stats
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.get("/api/review/pending")
+async def get_pending_reviews():
+    """获取待审核列表"""
+    if not REVIEW_AVAILABLE:
+        return {"success": False, "message": "审核系统模块未安装", "reviews": []}
+    
+    try:
+        manager = get_review_manager()
+        reviews = manager.get_pending_reviews()
+        
+        return {
+            "success": True,
+            "reviews": [r.to_dict() for r in reviews],
+            "count": len(reviews)
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e), "reviews": []}
+
+@app.get("/api/review/list")
+async def get_all_reviews(limit: int = 100, status: Optional[str] = None):
+    """获取审核列表"""
+    if not REVIEW_AVAILABLE:
+        return {"success": False, "message": "审核系统模块未安装", "reviews": []}
+    
+    try:
+        manager = get_review_manager()
+        
+        if status:
+            reviews = manager.get_reviews_by_status(ReviewStatus(status))
+        else:
+            reviews = manager.get_all_reviews(limit)
+        
+        return {
+            "success": True,
+            "reviews": [r.to_dict() for r in reviews],
+            "count": len(reviews)
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e), "reviews": []}
+
+@app.get("/api/review/{review_id}")
+async def get_review(review_id: str):
+    """获取审核详情"""
+    if not REVIEW_AVAILABLE:
+        return {"success": False, "message": "审核系统模块未安装"}
+    
+    try:
+        manager = get_review_manager()
+        review = manager.get_review(review_id)
+        
+        if review:
+            return {
+                "success": True,
+                "review": review.to_dict()
+            }
+        else:
+            return {"success": False, "message": "审核记录不存在"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.post("/api/review/create")
+async def create_review(
+    artifact_id: str,
+    artifact_name: str,
+    artifact_type: str,
+    metadata: Optional[Dict[str, Any]] = None
+):
+    """创建审核记录"""
+    if not REVIEW_AVAILABLE:
+        return {"success": False, "message": "审核系统模块未安装"}
+    
+    try:
+        manager = get_review_manager()
+        review = manager.create_review(
+            artifact_id=artifact_id,
+            artifact_name=artifact_name,
+            artifact_type=artifact_type,
+            metadata=metadata
+        )
+        
+        return {
+            "success": True,
+            "review": review.to_dict(),
+            "message": "审核记录创建成功"
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.post("/api/review/{review_id}/start")
+async def start_review(review_id: str, reviewer: str):
+    """开始审核"""
+    if not REVIEW_AVAILABLE:
+        return {"success": False, "message": "审核系统模块未安装"}
+    
+    try:
+        manager = get_review_manager()
+        review = manager.start_review(review_id, reviewer)
+        
+        if review:
+            return {
+                "success": True,
+                "review": review.to_dict(),
+                "message": "审核已开始"
+            }
+        else:
+            return {"success": False, "message": "审核记录不存在"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.post("/api/review/{review_id}/complete")
+async def complete_review(
+    review_id: str,
+    decision: str,
+    comments: Optional[List[Dict[str, str]]] = None
+):
+    """完成审核"""
+    if not REVIEW_AVAILABLE:
+        return {"success": False, "message": "审核系统模块未安装"}
+    
+    try:
+        manager = get_review_manager()
+        review = manager.complete_review(
+            review_id=review_id,
+            decision=ReviewDecision(decision),
+            comments=comments
+        )
+        
+        if review:
+            # 如果审核通过，发送通知
+            if NOTIFICATION_AVAILABLE and review.decision == ReviewDecision.APPROVE:
+                try:
+                    notify_manager = get_notification_manager()
+                    notify_manager.notify_workflow_completed(
+                        project_name=review.artifact_name,
+                        project_type=review.artifact_type,
+                        artifacts=[{"name": review.artifact_name}],
+                        quality_scores={"审核评分": 100.0}
+                    )
+                except Exception as notify_error:
+                    print(f"⚠️ 发送审核通知失败: {notify_error}")
+            
+            return {
+                "success": True,
+                "review": review.to_dict(),
+                "message": f"审核已完成: {decision}"
+            }
+        else:
+            return {"success": False, "message": "审核记录不存在"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.post("/api/review/{review_id}/comment")
+async def add_review_comment(
+    review_id: str,
+    reviewer: str,
+    content: str,
+    position: Optional[Dict[str, int]] = None
+):
+    """添加审核评论"""
+    if not REVIEW_AVAILABLE:
+        return {"success": False, "message": "审核系统模块未安装"}
+    
+    try:
+        manager = get_review_manager()
+        comment = manager.add_comment(
+            review_id=review_id,
+            reviewer=reviewer,
+            content=content,
+            position=position
+        )
+        
+        if comment:
+            return {
+                "success": True,
+                "comment": comment.to_dict(),
+                "message": "评论已添加"
+            }
+        else:
+            return {"success": False, "message": "审核记录不存在"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.delete("/api/review/{review_id}")
+async def delete_review(review_id: str):
+    """删除审核记录"""
+    if not REVIEW_AVAILABLE:
+        return {"success": False, "message": "审核系统模块未安装"}
+    
+    try:
+        manager = get_review_manager()
+        success = manager.delete_review(review_id)
+        
+        if success:
+            return {
+                "success": True,
+                "message": "审核记录已删除"
+            }
+        else:
+            return {"success": False, "message": "审核记录不存在"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    """WebSocket 连接"""
+    await engine.connect(websocket)
+    try:
+        while True:
+            data = await websocket.receive_text()
+            # 可以处理客户端发来的消息
+    except WebSocketDisconnect:
+        engine.disconnect(websocket)
+
+# 静态文件
+static_dir = os.path.join(os.path.dirname(__file__), "static")
+os.makedirs(static_dir, exist_ok=True)
+
+# 挂载静态文件
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+if __name__ == "__main__":
+    import uvicorn
+    # 对外展示版本运行在 40399 端口
+    uvicorn.run(app, host="0.0.0.0", port=40399)

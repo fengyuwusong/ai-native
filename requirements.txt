@@ -1,0 +1,31 @@
+# AI Native 工作流 MVP - Python 依赖
+
+# ================== LLM SDK ==================
+# OpenAI（官方）
+openai>=1.0.0
+
+# Anthropic Claude（官方）
+anthropic>=0.18.0
+
+# Google Gemini（官方）
+google-generativeai>=0.3.0
+
+# Ollama（使用 requests，已包含在标准库依赖中）
+# requests>=2.31.0  # 如果未安装可取消注释
+
+# ================== 环境变量 ==================
+python-dotenv>=1.0.0
+
+# ================== Web 框架 ==================
+fastapi>=0.104.0
+uvicorn>=0.24.0
+websockets>=12.0
+
+# ================== 数据处理 ==================
+pydantic>=2.0.0
+
+# ================== 测试框架 ==================
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-asyncio>=0.21.0
+pytest-mock>=3.11.0

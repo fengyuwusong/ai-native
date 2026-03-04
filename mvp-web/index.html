@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Native 工作流 - 可视化 Agent 系统</title>
+    
+    <!-- Prism.js 语法高亮 -->
+    <link href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-javascript.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-python.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-markdown.min.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 100%);
+            min-height: 100vh;
+            color: #fff;
+        }
+        
+        .container { max-width: 1600px; margin: 0 auto; padding: 20px; }
+        
+        /* Header */
+        .header {
+            text-align: center;
+            padding: 30px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 30px;
+        }
+        
+        .header h1 {
+            font-size: 2.2rem;
+            background: linear-gradient(90deg, #667eea, #764ba2, #f093fb);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+        
+        .header p { color: rgba(255,255,255,0.5); font-size: 1rem; }
+        
+        /* Layout */
+        .main { display: grid; grid-template-columns: 300px 1fr 400px; gap: 20px; }
+        
+        @media (max-width: 1200px) {
+            .main { grid-template-columns: 1fr; }
+        }
+        
+        /* Cards */
+        .card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 16px;
+            padding: 20px;
+        }
+        
+        .card h2 {
+            font-size: 1rem;
+            color: rgba(255,255,255,0.8);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        /* Code Block Styles - Prism.js 增强样式 */
+        pre[class*="language-"] {
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            padding: 16px;
+            margin: 12px 0;
+            overflow-x: auto;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+        
+        code[class*="language-"] {
+            font-family: 'Fira Code', 'Monaco', 'Consolas', monospace;
+            font-size: 0.9rem;
+        }
+        
+        .code-block {
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            margin: 12px 0;
+            overflow: hidden;
+        }
+        
+        .code-header {
+            background: rgba(102, 126, 234, 0.1);
+            padding: 8px 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.7);
+        }
+        
+        .code-lang {
+            font-weight: 600;
+            color: #667eea;
+        }
+        
+        .code-copy-btn {
+            background: rgba(255,255,255,0.1);
+            border: none;
+            border-radius: 4px;
+            padding: 4px 12px;
+            color: rgba(255,255,255,0.8);
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+        
+        .code-copy-btn:hover {
+            background: rgba(255,255,255,0.2);
+        }
+        
+        .code-copy-btn.copied {
+            background: rgba(52, 199, 89, 0.3);
+            color: #34c759;
+        }
+        /* Input */
+        .input-area {
+            width: 100%;
+            height: 120px;
+            background: rgba(0,0,0,0.4);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            padding: 16px;
+            color: #fff;
+            font-size: 0.95rem;
+            resize: none;
+            margin-bottom: 12px;
+        }
+        
+        .input-area:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .btn {
+            width: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            border: none;
+            border-radius: 10px;
+            padding: 14px;
+            color: #fff;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+        }
+        
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        /* Standards Panel */
+        .standards-list { max-height: 400px; overflow-y: auto; }
+        
+        .standard-item {
+            background: rgba(0,0,0,0.2);
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .standard-item:hover { background: rgba(0,0,0,0.3); }
+        .standard-item.active { border: 1px solid #667eea; }
+        
+        .standard-item h3 {
+            font-size: 0.9rem;
+            color: #667eea;
+            margin-bottom: 6px;
+        }
+        
+        .standard-item ul {
+            list-style: none;
+            font-size: 0.75rem;
+            color: rgba(255,255,255,0.5);
+        }
+        
+        .standard-item li { padding: 2px 0 2px 12px; position: relative; }
+        .standard-item li::before {
+            content: "•";
+            position: absolute;
+            left: 0;
+            color: #667eea;
+        }
+        
+        /* Workflow */
+        .workflow-flow {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        .flow-stage {
+            background: rgba(0,0,0,0.3);
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            transition: all 0.3s;
+            border: 1px solid transparent;
+        }
+        
+        .flow-stage.pending { opacity: 0.5; }
+        
+        .flow-stage.running {
+            background: rgba(102, 126, 234, 0.15);
+            border-color: rgba(102, 126, 234, 0.5);
+        }
+        
+        .flow-stage.success {
+            background: rgba(52, 199, 89, 0.15);
+            border-color: rgba(52, 199, 89, 0.5);
+        }
+        
+        .flow-stage.failed {
+            background: rgba(255, 59, 48, 0.15);
+            border-color: rgba(255, 59, 48, 0.5);
+        }
+        
+        .flow-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            background: rgba(255,255,255,0.1);
+            flex-shrink: 0;
+        }
+        
+        .flow-stage.running .flow-icon {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            animation: pulse 1s infinite;
+        }
+        
+        .flow-stage.success .flow-icon {
+            background: linear-gradient(135deg, #34c759, #30d158);
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+        }
+        
+        .flow-content { flex: 1; min-width: 0; }
+        
+        .flow-name {
+            font-weight: 600;
+            font-size: 0.95rem;
+            margin-bottom: 4px;
+        }
+        
+        .flow-status {
+            font-size: 0.8rem;
+            color: rgba(255,255,255,0.5);
+        }
+        
+        .flow-progress {
+            width: 50px;
+            height: 50px;
+            position: relative;
+            flex-shrink: 0;
+        }
+        
+        .flow-progress svg { transform: rotate(-90deg); }
+        .flow-progress circle { fill: none; stroke-width: 3; }
+        .flow-progress .bg { stroke: rgba(255,255,255,0.1); }
+        .flow-progress .bar {
+            stroke: #667eea;
+            stroke-linecap: round;
+            stroke-dasharray: 138;
+            stroke-dashoffset: 138;
+            transition: stroke-dashoffset 0.3s;
+        }
+        
+        .flow-stage.success .bar { stroke: #34c759; }
+        
+        .flow-progress-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        
+        /* Arrow connector */
+        .flow-arrow {
+            text-align: center;
+            color: rgba(255,255,255,0.2);
+            font-size: 1.2rem;
+            line-height: 0.5;
+        }
+        
+        /* Artifact Panel */
+        .artifact-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        
+        .artifact-tabs {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        
+        .artifact-tab {
+            padding: 6px 12px;
+            border-radius: 6px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid transparent;
+            color: rgba(255,255,255,0.5);
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+        
+        .artifact-tab:hover { background: rgba(255,255,255,0.1); }
+        
+        .artifact-tab.active {
+            background: rgba(102, 126, 234, 0.2);
+            border-color: #667eea;
+            color: #fff;
+        }
+        
+        .artifact-tab.has-content {
+            color: #34c759;
+        }
+        
+        .artifact-view {
+            background: rgba(0,0,0,0.4);
+            border-radius: 12px;
+            padding: 16px;
+            height: 500px;
+            overflow: auto;
+            font-family: 'SF Mono', 'Monaco', 'Menlo', monospace;
+            font-size: 0.8rem;
+            line-height: 1.7;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        
+        .artifact-view h1 { font-size: 1.2rem; margin-bottom: 12px; }
+        .artifact-view h2 { font-size: 1rem; color: #667eea; margin: 16px 0 8px; }
+        .artifact-view h3 { font-size: 0.9rem; color: #f093fb; margin: 12px 0 6px; }
+        
+        /* Code preview */
+        .code-preview {
+            background: #1e1e1e;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 12px;
+            font-family: 'SF Mono', monospace;
+            font-size: 0.75rem;
+            overflow-x: auto;
+        }
+        
+        /* Status */
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 16px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 10px;
+            margin-top: 20px;
+            font-size: 0.85rem;
+        }
+        
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #667eea;
+        }
+        
+        .status-dot.running { animation: blink 0.8s infinite; }
+        
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        
+        /* Demo hint */
+        .demo-hint {
+            background: linear-gradient(90deg, rgba(102, 126, 234, 0.2), rgba(240, 147, 251, 0.2));
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.7);
+        }
+        
+        /* Export Panel */
+        .export-panel {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .export-btn {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 8px;
+            padding: 10px 16px;
+            color: rgba(255,255,255,0.8);
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .export-btn:hover {
+            background: rgba(255,255,255,0.12);
+            border-color: rgba(255,255,255,0.25);
+            transform: translateY(-1px);
+        }
+        
+        .export-btn:active {
+            transform: translateY(0);
+        }
+        
+        .export-btn.primary {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.3), rgba(118, 75, 162, 0.3));
+            border-color: rgba(102, 126, 234, 0.5);
+        }
+        
+        .export-btn.primary:hover {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.4), rgba(118, 75, 162, 0.4));
+        }
+        
+        /* Toast Animation */
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes slideOut {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤖 AI Native 工作流</h1>
+            <p>可视化 Agent 系统 · 从需求到交付的全流程自动化</p>
+        </div>
+        
+        <div class="demo-hint">
+            💡 这是一个前端 Demo，使用 Mock 数据模拟 AI Agent 执行过程。点击「开始执行」体验完整流程。
+        </div>
+        
+        <div class="main">
+            <!-- Left: Standards -->
+            <div class="card">
+                <h2>📋 产物标准</h2>
+                <div class="standards-list" id="standards-list"></div>
+            </div>
+            
+            <!-- Center: Workflow -->
+            <div class="card">
+                <h2>🔄 工作流执行</h2>
+                
+                <div style="margin-bottom: 20px;">
+                    <textarea class="input-area" id="requirement-input" placeholder="输入需求，例如：实现一个网页计算器，支持加减乘除运算"></textarea>
+                    <button class="btn" id="start-btn" onclick="startWorkflow()">🚀 开始执行</button>
+                </div>
+                
+                <div class="workflow-flow" id="workflow-flow"></div>
+            </div>
+            
+            <!-- Right: Artifacts -->
+            <div class="card">
+                <div class="artifact-header">
+                    <h2>📦 产物预览</h2>
+                </div>
+                <div class="artifact-tabs" id="artifact-tabs"></div>
+                <div class="artifact-view" id="artifact-view">
+                    选择阶段查看产物...
+                </div>
+                
+                <!-- 导出面板 -->
+                <div class="export-panel">
+                    <button class="export-btn primary" onclick="exportAsMarkdown()">
+                        📄 导出 Markdown
+                    </button>
+                    <button class="export-btn primary" onclick="exportAsJSON()">
+                        📋 导出 JSON
+                    </button>
+                    <button class="export-btn" onclick="exportAllArtifacts()">
+                        📦 导出全部产物
+                    </button>
+                    <button class="export-btn" onclick="copyReportToClipboard()">
+                        📋 复制到剪贴板
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="status-bar">
+            <div class="status-indicator">
+                <div class="status-dot" id="status-dot"></div>
+                <span id="status-text">就绪</span>
+            </div>
+            <span id="workflow-info"></span>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 产物标准定义
+        // ============================================================
+        const STANDARDS = {
+            requirement: {
+                name: "需求整理",
+                icon: "📝",
+                fields: ["title", "description", "user_story", "acceptance_criteria", "priority"],
+                checklist: [
+                    "需求标题是否清晰",
+                    "用户故事是否完整（As a... I want to... So that...）",
+                    "验收标准是否可测试",
+                    "优先级是否合理（P0-P3）"
+                ]
+            },
+            prd: {
+                name: "PRD 文档",
+                icon: "📄",
+                fields: ["background", "user_scenarios", "functional_requirements", "non_functional_requirements", "acceptance_criteria"],
+                checklist: [
+                    "背景与目标是否清晰",
+                    "用户场景是否完整",
+                    "功能需求是否具体可执行",
+                    "非功能需求是否合理",
+                    "验收标准是否可测试"
+                ]
+            },
+            design: {
+                name: "技术设计",
+                icon: "🏗️",
+                fields: ["overview", "architecture", "modules", "api_design", "data_design"],
+                checklist: [
+                    "设计概述是否清晰",
+                    "架构设计是否合理",
+                    "模块划分是否清晰",
+                    "API 设计是否完整",
+                    "数据设计是否合理"
+                ]
+            },
+            code: {
+                name: "源代码",
+                icon: "💻",
+                fields: ["files", "dependencies", "instructions"],
+                checklist: [
+                    "代码是否符合规范",
+                    "是否有必要的注释",
+                    "是否处理了边界情况",
+                    "是否有安全风险"
+                ]
+            },
+            test: {
+                name: "测试报告",
+                icon: "🧪",
+                fields: ["test_cases", "results", "coverage"],
+                checklist: [
+                    "测试用例是否覆盖主要功能",
+                    "边界条件是否测试",
+                    "覆盖率是否达标（>80%）"
+                ]
+            },
+            release: {
+                name: "发布说明",
+                icon: "🚀",
+                fields: ["version", "changes", "deployment_info"],
+                checklist: [
+                    "版本号是否正确",
+                    "变更说明是否完整",
+                    "部署信息是否清晰"
+                ]
+            }
+        };
+
+        // ============================================================
+        // Mock 数据
+        // ============================================================
+        const MOCK_ARTIFACTS = {
+            requirement: {
+                title: "网页计算器",
+                description: "实现一个简洁易用的网页计算器，支持基本数学运算",
+                user_story: "As a 用户, I want to 使用计算器进行数学运算, so that 我可以快速得到计算结果",
+                acceptance_criteria: [
+                    "✅ 支持加法运算 (+)",
+                    "✅ 支持减法运算 (-)",
+                    "✅ 支持乘法运算 (×)",
+                    "✅ 支持除法运算 (÷)",
+                    "✅ 支持清除功能 (AC)",
+                    "✅ 支持正负号切换 (±)",
+                    "✅ 支持百分比计算 (%)",
+                    "✅ 界面简洁美观"
+                ],
+                priority: "P1",
+                complexity: "S"
+            },
+            prd: {
+                title: "网页计算器 PRD",
+                background: `
+## 背景
+为用户提供一个简洁、美观的在线计算工具。
+
+## 目标
+- 支持基本四则运算
+- 界面仿照 iOS 计算器风格
+- 响应式设计，支持移动端
+                `.trim(),
+                user_scenarios: `
+### 场景 1: 基本运算
+用户打开页面，看到计算器界面，依次点击数字和运算符，得到计算结果。
+
+### 场景 2: 连续运算
+用户可以连续进行多次运算，结果会作为下一次运算的操作数。
+
+### 场景 3: 错误处理
+除以零等非法操作会显示 "Error"。
+                `.trim(),
+                functional_requirements: `
+1. **数字输入**
+   - 支持 0-9 数字输入
+   - 支持小数点输入
+   - 连续输入数字自动拼接
+
+2. **运算操作**
+   - 加法 (+)
+   - 减法 (-)
+   - 乘法 (×)
+   - 除法 (÷)
+   - 等于 (=)
+
+3. **辅助功能**
+   - 清除 (AC)
+   - 正负号切换 (±)
+   - 百分比 (%)
+                `.trim(),
+                non_functional_requirements: `
+1. **性能**
+   - 页面加载时间 < 1秒
+   - 运算响应时间 < 100ms
+
+2. **兼容性**
+   - 支持 Chrome、Safari、Firefox
+   - 支持移动端浏览器
+
+3. **设计**
+   - 采用深色主题
+   - 仿 iOS 计算器风格
+                `.trim(),
+                acceptance_criteria: "所有运算功能正常，界面显示正确，响应速度符合要求"
+            },
+            design: {
+                title: "网页计算器技术设计",
+                overview: "采用纯前端技术实现，单 HTML 文件包含所有代码（HTML + CSS + JavaScript）",
+                architecture: `
+┌─────────────────────────────────────┐
+│            calculator.html          │
+│  ┌─────────────────────────────┐    │
+│  │           HTML              │    │
+│  │   - 显示区域                 │    │
+│  │   - 按钮区域                 │    │
+│  └─────────────────────────────┘    │
+│  ┌─────────────────────────────┐    │
+│  │           CSS               │    │
+│  │   - 深色主题                 │    │
+│  │   - 圆形按钮                 │    │
+│  │   - 响应式布局               │    │
+│  └─────────────────────────────┘    │
+│  ┌─────────────────────────────┐    │
+│  │        JavaScript           │    │
+│  │   - 状态管理                 │    │
+│  │   - 事件处理                 │    │
+│  │   - 计算逻辑                 │    │
+│  └─────────────────────────────┘    │
+└─────────────────────────────────────┘
+                `.trim(),
+                modules: `
+1. **状态模块 (State)**
+   - current: 当前显示值
+   - previous: 上一个操作数
+   - operator: 当前运算符
+   - shouldReset: 是否需要重置
+
+2. **UI 模块 (Display)**
+   - updateDisplay(): 更新显示
+   - formatNumber(): 格式化数字
+
+3. **事件模块 (Events)**
+   - appendNum(num): 输入数字
+   - setOp(op): 设置运算符
+   - calculate(): 执行计算
+   - clearAll(): 清除
+   - toggleSign(): 切换正负
+   - percent(): 百分比
+                `.trim(),
+                api_design: "无后端 API，纯前端实现",
+                data_design: `
+**状态变量**
+- current: string - 当前显示的数字
+- previous: string - 上一个操作数
+- operator: string - 当前运算符 (+, -, *, /)
+- shouldReset: boolean - 是否需要在下次输入时重置
+
+**状态转换**
+输入数字 → 更新 current
+点击运算符 → 保存 previous 和 operator
+点击等于 → 计算 previous operator current，更新 current
+                `.trim()
+            },
+            code: {
+                files: [
+                    {
+                        path: "calculator.html",
+                        size: "4.2KB",
+                        description: "完整的计算器实现（HTML + CSS + JS）"
+                    }
+                ],
+                dependencies: "无依赖，纯原生实现",
+                instructions: "直接在浏览器中打开 calculator.html 即可使用"
+            },
+            test: {
+                test_cases: [
+                    { name: "加法测试", input: "1 + 1", expected: "2", status: "✅ 通过" },
+                    { name: "减法测试", input: "5 - 3", expected: "2", status: "✅ 通过" },
+                    { name: "乘法测试", input: "2 × 3", expected: "6", status: "✅ 通过" },
+                    { name: "除法测试", input: "6 ÷ 2", expected: "3", status: "✅ 通过" },
+                    { name: "连续运算", input: "1 + 2 × 3", expected: "9", status: "✅ 通过" },
+                    { name: "小数运算", input: "1.5 + 2.5", expected: "4", status: "✅ 通过" },
+                    { name: "正负切换", input: "5 ±", expected: "-5", status: "✅ 通过" },
+                    { name: "百分比", input: "50 %", expected: "0.5", status: "✅ 通过" }
+                ],
+                results: { passed: 8, failed: 0, total: 8 },
+                coverage: "100%"
+            },
+            release: {
+                version: "v1.0.0",
+                changes: `
+**新功能**
+- 支持四则运算（加减乘除）
+- 支持正负号切换
+- 支持百分比计算
+- iOS 风格深色主题界面
+
+**技术亮点**
+- 纯前端实现，无需后端
+- 单文件部署
+- 响应式设计
+                `.trim(),
+                deployment_info: `
+**部署方式**
+1. 下载 calculator.html
+2. 放置到任意 Web 服务器
+3. 或直接在浏览器中打开
+
+**系统要求**
+- 现代浏览器（Chrome 90+, Safari 14+, Firefox 90+）
+- 支持 ES6 JavaScript
+                `.trim()
+            }
+        };
+
+        // ============================================================
+        // 状态管理
+        // ============================================================
+        let currentWorkflow = null;
+        let currentStage = null;
+        let artifacts = {};
+        let isRunning = false;
+
+        // ============================================================
+        // 初始化
+        // ============================================================
+        function init() {
+            renderStandards();
+            renderWorkflow();
+            renderTabs();
+        }
+
+        // 渲染产物标准
+        function renderStandards() {
+            const container = document.getElementById('standards-list');
+            container.innerHTML = Object.entries(STANDARDS).map(([key, std]) => `
+                <div class="standard-item" onclick="selectStandard('${key}')">
+                    <h3>${std.icon} ${std.name}</h3>
+                    <ul>
+                        ${std.checklist.slice(0, 3).map(c => `<li>${c}</li>`).join('')}
+                    </ul>
+                </div>
+            `).join('');
+        }
+
+        // 渲染工作流
+        function renderWorkflow() {
+            const container = document.getElementById('workflow-flow');
+            const stages = Object.entries(STANDARDS);
+            
+            container.innerHTML = stages.map(([key, std], index) => `
+                <div class="flow-stage pending" id="stage-${key}">
+                    <div class="flow-icon">${std.icon}</div>
+                    <div class="flow-content">
+                        <div class="flow-name">${std.name}</div>
+                        <div class="flow-status">等待开始</div>
+                    </div>
+                    <div class="flow-progress">
+                        <svg width="50" height="50">
+                            <circle class="bg" cx="25" cy="25" r="22"></circle>
+                            <circle class="bar" cx="25" cy="25" r="22"></circle>
+                        </svg>
+                        <span class="flow-progress-text">0%</span>
+                    </div>
+                </div>
+                ${index < stages.length - 1 ? '<div class="flow-arrow">↓</div>' : ''}
+            `).join('');
+        }
+
+        // 渲染标签页
+        function renderTabs() {
+            const container = document.getElementById('artifact-tabs');
+            container.innerHTML = Object.entries(STANDARDS).map(([key, std]) => `
+                <button class="artifact-tab" id="tab-${key}" onclick="selectTab('${key}')">
+                    ${std.icon} ${std.name}
+                </button>
+            `).join('');
+        }
+
+        // ============================================================
+        // 工作流执行
+        // ============================================================
+        async function startWorkflow() {
+            if (isRunning) return;
+            
+            const input = document.getElementById('requirement-input').value.trim();
+            if (!input) {
+                alert('请输入需求');
+                return;
+            }
+            
+            isRunning = true;
+            document.getElementById('start-btn').disabled = true;
+            artifacts = {};
+            
+            // 重置状态
+            updateStatus('running', '执行中...');
+            document.querySelectorAll('.flow-stage').forEach(el => {
+                el.className = 'flow-stage pending';
+                el.querySelector('.flow-status').textContent = '等待开始';
+                el.querySelector('.bar').style.strokeDashoffset = 138;
+                el.querySelector('.flow-progress-text').textContent = '0%';
+            });
+            document.querySelectorAll('.artifact-tab').forEach(el => {
+                el.classList.remove('has-content');
+            });
+            
+            // 按顺序执行各阶段
+            const stages = Object.keys(STANDARDS);
+            for (const stage of stages) {
+                await runStage(stage);
+            }
+            
+            // 完成
+            isRunning = false;
+            document.getElementById('start-btn').disabled = false;
+            updateStatus('completed', '✅ 执行完成');
+            document.getElementById('workflow-info').textContent = 
+                `产物数量: ${Object.keys(artifacts).length}`;
+        }
+
+        async function runStage(stage) {
+            const el = document.getElementById(`stage-${stage}`);
+            const std = STANDARDS[stage];
+            
+            // 标记为运行中
+            el.className = 'flow-stage running';
+            el.querySelector('.flow-status').textContent = '正在执行...';
+            
+            // 模拟进度
+            for (let progress = 0; progress <= 100; progress += 25) {
+                await sleep(400);
+                el.querySelector('.bar').style.strokeDashoffset = 138 - (138 * progress / 100);
+                el.querySelector('.flow-progress-text').textContent = `${progress}%`;
+                el.querySelector('.flow-status').textContent = 
+                    progress < 100 ? `处理中 ${progress}%` : '完成';
+            }
+            
+            // 生成产物
+            artifacts[stage] = MOCK_ARTIFACTS[stage];
+            
+            // 标记为成功
+            el.className = 'flow-stage success';
+            el.querySelector('.flow-status').textContent = '✅ 完成';
+            el.querySelector('.bar').style.strokeDashoffset = 0;
+            
+            // 更新标签页
+            document.getElementById(`tab-${stage}`).classList.add('has-content');
+            
+            // 如果当前选中的是这个阶段，更新显示
+            if (currentStage === stage) {
+                showArtifact(stage);
+            }
+        }
+
+        // ============================================================
+        // 交互
+        // ============================================================
+        function selectStandard(stage) {
+            document.querySelectorAll('.standard-item').forEach(el => el.classList.remove('active'));
+            event.currentTarget.classList.add('active');
+            showArtifact(stage);
+        }
+
+        function selectTab(stage) {
+            document.querySelectorAll('.artifact-tab').forEach(el => el.classList.remove('active'));
+            document.getElementById(`tab-${stage}`).classList.add('active');
+            currentStage = stage;
+            showArtifact(stage);
+        }
+
+        function showArtifact(stage) {
+            currentStage = stage;
+            const artifact = artifacts[stage];
+            const std = STANDARDS[stage];
+            
+            // 更新标签页状态
+            document.querySelectorAll('.artifact-tab').forEach(el => el.classList.remove('active'));
+            document.getElementById(`tab-${stage}`)?.classList.add('active');
+            
+            const view = document.getElementById('artifact-view');
+            
+            if (!artifact) {
+                view.innerHTML = `<div style="color: rgba(255,255,255,0.3); text-align: center; padding-top: 100px;">
+                    ${std.icon}<br><br>
+                    暂无产物<br>
+                    <small>执行工作流后生成</small>
+                </div>`;
+                return;
+            }
+            
+            // 格式化显示
+            let content = formatArtifact(stage, artifact);
+            view.innerHTML = content;
+            
+            // 触发 Prism.js 语法高亮
+            if (typeof Prism !== 'undefined') {
+                Prism.highlightAll();
+            }
+        }
+
+        function formatArtifact(stage, artifact) {
+            if (stage === 'code') {
+                return `
+<h1>💻 源代码</h1>
+<h2>文件列表</h2>
+${artifact.files.map(f => `
+    <div style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 8px; margin: 8px 0;">
+        <strong>📄 ${f.path}</strong><br>
+        <small style="color: rgba(255,255,255,0.5)">${f.size} · ${f.description}</small>
+    </div>
+`).join('')}
+<h2>依赖</h2>
+<div class="code-block">
+    <div class="code-header">
+        <span class="code-lang">JSON</span>
+        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+    </div>
+    <pre><code class="language-json">${JSON.stringify(artifact.dependencies, null, 2)}</code></pre>
+</div>
+<h2>使用说明</h2>
+<div class="code-block">
+    <div class="code-header">
+        <span class="code-lang">Markdown</span>
+        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+    </div>
+    <pre><code class="language-markdown">${artifact.instructions}</code></pre>
+</div>
+`;
+            }
+            
+            if (stage === 'test') {
+                const testJson = JSON.stringify(artifact, null, 2);
+                return `
+<h1>🧪 测试报告</h1>
+<h2>测试用例</h2>
+${artifact.test_cases.map(tc => `
+    <div style="padding: 8px 12px; background: rgba(0,0,0,0.3); border-radius: 6px; margin: 6px 0;">
+        <strong>${tc.status}</strong> ${tc.name}<br>
+        <small style="color: rgba(255,255,255,0.5)">${tc.input} = ${tc.expected}</small>
+    </div>
+`).join('')}
+<h2>测试结果</h2>
+<p style="color: #34c759">✅ 通过: ${artifact.results.passed} / ${artifact.results.total}</p>
+<p>覆盖率: ${artifact.coverage}</p>
+<h2>完整报告 (JSON)</h2>
+<div class="code-block">
+    <div class="code-header">
+        <span class="code-lang">JSON</span>
+        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+    </div>
+    <pre><code class="language-json">${testJson}</code></pre>
+</div>
+`;
+            }
+            
+            if (stage === 'release') {
+                const releaseJson = JSON.stringify(artifact, null, 2);
+                return `
+<h1>🚀 发布说明</h1>
+<h2>版本</h2>
+<p style="font-size: 1.5rem; color: #667eea">${artifact.version}</p>
+<h2>变更内容</h2>
+<p>${artifact.changes}</p>
+<h2>部署信息</h2>
+<p>${artifact.deployment_info}</p>
+<h2>完整信息 (JSON)</h2>
+<div class="code-block">
+    <div class="code-header">
+        <span class="code-lang">JSON</span>
+        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+    </div>
+    <pre><code class="language-json">${releaseJson}</code></pre>
+</div>
+`;
+            }
+            
+            // 默认 JSON 格式 - 使用 Prism.js 高亮
+            const json = JSON.stringify(artifact, null, 2);
+            return `
+<h1>${STANDARDS[stage].icon} ${STANDARDS[stage].name}</h1>
+<div class="code-block">
+    <div class="code-header">
+        <span class="code-lang">JSON</span>
+        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+    </div>
+    <pre><code class="language-json">${json}</code></pre>
+</div>
+`;
+        }
+        
+        // 复制代码功能
+        function copyCode(button) {
+            const codeBlock = button.closest('.code-block');
+            const code = codeBlock.querySelector('code').textContent;
+            
+            navigator.clipboard.writeText(code).then(() => {
+                button.textContent = '已复制';
+                button.classList.add('copied');
+                setTimeout(() => {
+                    button.textContent = '复制';
+                    button.classList.remove('copied');
+                }, 2000);
+            }).catch(err => {
+                console.error('复制失败:', err);
+            });
+        }
+
+        function updateStatus(status, text) {
+            const dot = document.getElementById('status-dot');
+            const textEl = document.getElementById('status-text');
+            
+            dot.className = 'status-dot';
+            if (status === 'running') dot.classList.add('running');
+            textEl.textContent = text;
+        }
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        // ============================================================
+        // 导出功能
+        // ============================================================
+        
+        /**
+         * 导出质量报告为 Markdown 格式
+         */
+        function exportAsMarkdown() {
+            if (Object.keys(artifacts).length === 0) {
+                alert('请先执行工作流生成产物');
+                return;
+            }
+            
+            let md = `# AI Native 工作流质量报告
+
+> 生成时间: ${new Date().toLocaleString('zh-CN')}
+> 产物数量: ${Object.keys(artifacts).length}
+
+---
+
+## 📊 执行摘要
+
+| 阶段 | 状态 |
+|------|------|
+`;
+            
+            Object.entries(STANDARDS).forEach(([key, std]) => {
+                const status = artifacts[key] ? '✅ 已完成' : '⬜ 待执行';
+                md += `| ${std.icon} ${std.name} | ${status} |\n`;
+            });
+            
+            md += `\n---\n\n## 📦 详细产物\n\n`;
+            
+            Object.entries(artifacts).forEach(([key, artifact]) => {
+                const std = STANDARDS[key];
+                md += `### ${std.icon} ${std.name}\n\n`;
+                md += '```json\n';
+                md += JSON.stringify(artifact, null, 2);
+                md += '\n```\n\n';
+            });
+            
+            // 下载文件
+            downloadFile(md, `quality-report-${Date.now()}.md`, 'text/markdown');
+        }
+        
+        /**
+         * 导出质量报告为 JSON 格式
+         */
+        function exportAsJSON() {
+            if (Object.keys(artifacts).length === 0) {
+                alert('请先执行工作流生成产物');
+                return;
+            }
+            
+            const report = {
+                metadata: {
+                    generated_at: new Date().toISOString(),
+                    artifact_count: Object.keys(artifacts).length,
+                    version: '1.0.0'
+                },
+                workflow_status: {},
+                artifacts: artifacts
+            };
+            
+            Object.entries(STANDARDS).forEach(([key, std]) => {
+                report.workflow_status[key] = {
+                    name: std.name,
+                    completed: !!artifacts[key]
+                };
+            });
+            
+            const json = JSON.stringify(report, null, 2);
+            downloadFile(json, `quality-report-${Date.now()}.json`, 'application/json');
+        }
+        
+        /**
+         * 导出所有产物为 ZIP（简化版：导出为单个 JSON）
+         */
+        function exportAllArtifacts() {
+            if (Object.keys(artifacts).length === 0) {
+                alert('请先执行工作流生成产物');
+                return;
+            }
+            
+            const exportData = {
+                export_time: new Date().toISOString(),
+                artifacts: {}
+            };
+            
+            Object.entries(artifacts).forEach(([key, artifact]) => {
+                exportData.artifacts[key] = {
+                    type: STANDARDS[key].name,
+                    data: artifact
+                };
+            });
+            
+            const json = JSON.stringify(exportData, null, 2);
+            downloadFile(json, `all-artifacts-${Date.now()}.json`, 'application/json');
+        }
+        
+        /**
+         * 下载文件的通用函数
+         */
+        function downloadFile(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+        
+        /**
+         * 复制报告到剪贴板
+         */
+        function copyReportToClipboard() {
+            if (Object.keys(artifacts).length === 0) {
+                alert('请先执行工作流生成产物');
+                return;
+            }
+            
+            const report = JSON.stringify(artifacts, null, 2);
+            navigator.clipboard.writeText(report).then(() => {
+                // 显示成功提示
+                showToast('✅ 报告已复制到剪贴板', 'success');
+            }).catch(err => {
+                console.error('复制失败:', err);
+                showToast('❌ 复制失败', 'error');
+            });
+        }
+        
+        /**
+         * 显示 Toast 通知
+         */
+        function showToast(message, type = 'info') {
+            // 检查是否已有 toast 容器
+            let container = document.getElementById('toast-container');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'toast-container';
+                container.style.cssText = `
+                    position: fixed;
+                    top: 20px;
+                    right: 20px;
+                    z-index: 9999;
+                `;
+                document.body.appendChild(container);
+            }
+            
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? 'rgba(52, 199, 89, 0.9)' : 
+                           type === 'error' ? 'rgba(255, 59, 48, 0.9)' : 
+                           'rgba(102, 126, 234, 0.9)';
+            
+            toast.style.cssText = `
+                background: ${bgColor};
+                color: white;
+                padding: 12px 20px;
+                border-radius: 8px;
+                margin-bottom: 10px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                animation: slideIn 0.3s ease;
+            `;
+            toast.textContent = message;
+            
+            container.appendChild(toast);
+            
+            // 3 秒后移除
+            setTimeout(() => {
+                toast.style.animation = 'slideOut 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // 初始化
+        init();
+    </script>
+</body>
+</html>

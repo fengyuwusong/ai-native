@@ -1,0 +1,46 @@
+name: Code Quality Checks
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  quality:
+    name: Code Quality Analysis
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    
+    - name: Install analysis tools
+      run: |
+        python -m pip install --upgrade pip
+        pip install radon xenon pylint
+    
+    - name: Analyze code complexity
+      run: |
+        echo "=== Cyclomatic Complexity ==="
+        radon cc mvp-impl/ mvp-web/ -a -nb
+        echo ""
+        echo "=== Maintainability Index ==="
+        radon mi mvp-impl/ mvp-web/ -nb
+        echo ""
+        echo "=== Raw Metrics ==="
+        radon raw mvp-impl/ mvp-web/ -nb
+    
+    - name: Check code quality threshold
+      run: |
+        # Fail if average complexity is too high (threshold: B)
+        xenon --max-absolute B --max-modules B --max-average A mvp-impl/ mvp-web/
+    
+    - name: Run Pylint
+      run: |
+        pylint mvp-impl/ mvp-web/ --exit-zero --reports=y || true
