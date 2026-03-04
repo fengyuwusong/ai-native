@@ -1,7 +1,7 @@
 # AI Native 工作流 MVP - Review 状态追踪
 
 > 创建时间：2026-03-03
-> 最后更新：2026-03-04 21:15 UTC
+> 最后更新：2026-03-05 06:50 UTC
 > Review 频率：每 30 分钟
 
 ---
@@ -2807,6 +2807,7 @@ ai-native-workflow-mvp/
 
 
 | 2026-03-04 01:48 UTC | 完成 P6-2：人工审核系统（review.py + 10 个 API 端点 + 审核记录管理） |
+| 2026-03-05 06:50 UTC | 完成 P8：项目文档完善（CONTRIBUTING.md + LICENSE + README 徽章） |
 
 
 ---
