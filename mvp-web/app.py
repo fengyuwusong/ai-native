@@ -12,6 +12,9 @@ from enum import Enum
 import os
 from pathlib import Path
 import sys
+import time
+import shutil
+import psutil
 
 # 加载环境变量
 try:
@@ -20,6 +23,10 @@ try:
     load_dotenv(env_path)
 except ImportError:
     pass  # dotenv 未安装时跳过
+
+# 应用启动时间（用于计算运行时长）
+APP_START_TIME = time.time()
+APP_VERSION = "1.0.0"
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
@@ -753,6 +760,109 @@ async def get_standards():
         }
         for stage, std in ARTIFACT_STANDARDS.items()
     }
+
+
+@app.get("/api/health")
+async def health_check():
+    """
+    健康检查端点
+    
+    返回系统健康状态，包括：
+    - 服务状态
+    - 数据库连接状态
+    - 系统资源使用情况（内存、磁盘）
+    - 运行时长
+    """
+    try:
+        # 计算运行时长
+        uptime_seconds = int(time.time() - APP_START_TIME)
+        
+        # 检查数据库连接状态
+        db_status = "not_available"
+        artifacts_count = 0
+        
+        if DATABASE_AVAILABLE and db_manager:
+            try:
+                # 尝试获取数据库统计信息来验证连接
+                stats = db_manager.get_statistics()
+                db_status = "connected"
+                # 统计产物数量
+                artifacts_count = stats.get("artifacts_count", 0)
+            except Exception as e:
+                db_status = f"error: {str(e)}"
+        
+        # 检查系统资源
+        memory_info = {}
+        disk_info = {}
+        system_status = "healthy"
+        
+        try:
+            # 内存信息
+            memory = psutil.virtual_memory()
+            memory_info = {
+                "total_mb": round(memory.total / (1024 * 1024), 2),
+                "available_mb": round(memory.available / (1024 * 1024), 2),
+                "used_percent": round(memory.percent, 2)
+            }
+            
+            # 如果内存使用率超过 90%，标记为警告
+            if memory.percent > 90:
+                system_status = "warning"
+        except Exception as e:
+            memory_info = {"error": str(e)}
+            system_status = "warning"
+        
+        try:
+            # 磁盘信息（检查工作目录所在磁盘）
+            disk_path = str(Path(__file__).parent.parent)
+            disk = psutil.disk_usage(disk_path)
+            disk_info = {
+                "total_gb": round(disk.total / (1024 * 1024 * 1024), 2),
+                "free_gb": round(disk.free / (1024 * 1024 * 1024), 2),
+                "used_percent": round((disk.used / disk.total) * 100, 2)
+            }
+            
+            # 如果磁盘使用率超过 90%，标记为警告
+            if (disk.used / disk.total) > 0.9:
+                system_status = "warning"
+        except Exception as e:
+            disk_info = {"error": str(e)}
+            system_status = "warning"
+        
+        # 构建响应
+        health_response = {
+            "status": system_status,
+            "timestamp": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "uptime_seconds": uptime_seconds,
+            "database": {
+                "status": db_status,
+                "artifacts_count": artifacts_count
+            },
+            "system": {
+                "memory": memory_info,
+                "disk": disk_info
+            },
+            "version": APP_VERSION
+        }
+        
+        return health_response
+        
+    except Exception as e:
+        # 错误处理 - 返回错误状态
+        return {
+            "status": "unhealthy",
+            "timestamp": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "uptime_seconds": int(time.time() - APP_START_TIME),
+            "database": {
+                "status": "unknown",
+                "artifacts_count": 0
+            },
+            "system": {
+                "error": str(e)
+            },
+            "version": APP_VERSION,
+            "error": str(e)
+        }
 
 @app.post("/api/workflow/start")
 async def start_workflow(input: dict):
