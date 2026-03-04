@@ -342,7 +342,7 @@
 | P6-4 | 测试用例生成 Agent | ✅ 已完成 | P1 | Backend Driver 自动完成 |
 | P6-5 | 测试执行 Agent | ✅ 已完成 | P1 | Backend Driver 自动完成 |
 | P6-6 | 发布 Agent | ✅ 已完成 | P1 | Backend Driver 自动完成 |
-| P6-7 | Pilot 项目运行 | ⬜ 待开始 | P2 | 等待前面任务完成 |
+| P6-7 | Pilot 项目运行 | ⬜ 待开始 | P2 | 所有依赖任务已完成，可开始 |
 
 **等待用户决策：**
 - 配置 Telegram 通知（P6-3）- 需要用户提供 bot token 和 chat ID
