@@ -203,9 +203,9 @@
 | P6-1 | Web 服务启动 | ✅ 已完成 | P0 | 运行 16 小时，稳定 |
 | P6-2 | 人工审核界面 | ✅ 已完成 | P1 | 已实现 |
 | P6-3 | 消息通知系统 | ⚠️ **需配置** | P0 | 已实现但需配置 Telegram bot |
-| P6-4 | 测试用例生成 Agent | ⬜ 待开始 | P1 | 需求确认 |
-| P6-5 | 测试执行 Agent | ⬜ 待开始 | P1 | 需求确认 |
-| P6-6 | 发布 Agent | ⬜ 待开始 | P1 | 需求确认 |
+| P6-4 | 测试用例生成 Agent | ✅ 已完成 | P1 | Backend Driver 自动完成 |
+| P6-5 | 测试执行 Agent | ✅ 已完成 | P1 | Backend Driver 自动完成 |
+| P6-6 | 发布 Agent | ✅ 已完成 | P1 | Backend Driver 自动完成 |
 | P6-7 | Pilot 项目运行 | ⬜ 待开始 | P2 | 等待前面任务完成 |
 
 **等待用户决策：**
@@ -2788,10 +2788,10 @@ ai-native-workflow-mvp/
 
 **P7 任务进度更新**：
 - P7-1: Git 版本管理 ✅ 已完成
-- P7-2: 产物展示弹窗 ⬜ 待开始
-- P7-3: LLM 配置 ⚠️ 等待用户提供 API key
+- P7-2: 产物展示弹窗 ⬜ 待开始（等待 Frontend Driver）
+- P7-3: LLM 配置 ⬜ 待开始（等待 Frontend Driver）
 - P7-4: 产物标准化 ✅ 已完成
-- P7-5: 审计系统 ⚠️ 部分实现
+- P7-5: 审计系统 ✅ 已完成（Backend Driver 自动完成）
 
 **下一步行动**：
 - 等待用户提供 Telegram bot token 和 GLM API key
