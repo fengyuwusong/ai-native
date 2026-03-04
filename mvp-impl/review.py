@@ -12,6 +12,17 @@ from dataclasses import dataclass, field, asdict
 from enum import Enum
 from pathlib import Path
 
+# 导入审计系统
+try:
+    from audit import (
+        AuditActionType, AuditSeverity,
+        get_audit_manager, log_review_complete
+    )
+    AUDIT_AVAILABLE = True
+except ImportError:
+    AUDIT_AVAILABLE = False
+    print("⚠️ audit 模块未找到，跳过审核日志")
+
 
 class ReviewStatus(Enum):
     """审核状态"""
@@ -202,6 +213,21 @@ class ReviewManager:
         
         self._save_reviews()
         print(f"✅ 完成审核: {review_id} (决定: {decision.value})")
+        
+        # 记录审计日志
+        if AUDIT_AVAILABLE:
+            try:
+                log_review_complete(
+                    project_id=review.metadata.get("project_id"),
+                    review_id=review_id,
+                    artifact_id=review.artifact_id,
+                    decision=decision.value,
+                    reviewer=review.reviewer or "unknown",
+                    comments_count=len(review.comments)
+                )
+            except Exception as e:
+                print(f"⚠️ 记录审核审计日志失败: {e}")
+        
         return review
     
     def add_comment(
