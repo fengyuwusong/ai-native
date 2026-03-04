@@ -1471,6 +1471,348 @@ async def delete_review(review_id: str):
         return {"success": False, "message": str(e)}
 
 # ============================================================
+# 发布 Agent API
+# ============================================================
+
+# 导入 ReleaseAgent
+try:
+    from agent_plugin import ReleaseAgent
+    RELEASE_AGENT_AVAILABLE = True
+except ImportError:
+    RELEASE_AGENT_AVAILABLE = False
+    print("⚠️ agent_plugin 模块未找到，发布 Agent API 不可用")
+
+# 存储发布任务
+release_tasks: Dict[str, Dict[str, Any]] = {}
+
+
+class ReleaseRequest(BaseModel):
+    """发布请求"""
+    code: dict  # 代码产物
+    test: Optional[dict] = None  # 测试产物（可选）
+    platform: str = "github_releases"  # 发布平台
+    project_type: str = "web_app"  # 项目类型
+    version: Optional[str] = None  # 版本号（可选）
+    config: Optional[dict] = None  # 额外配置
+
+
+@app.post("/api/agents/release")
+async def execute_release(request: ReleaseRequest):
+    """
+    执行发布
+    
+    将代码产物发布到指定平台。
+    
+    请求体：
+    - code: 代码产物（code.json 内容）
+    - test: 测试产物（test.json 内容，可选）
+    - platform: 发布平台（github_pages/github_releases/docker/vercel/pypi/npm）
+    - project_type: 项目类型（web_app/library/cli_tool 等）
+    - version: 版本号（可选，默认自动生成）
+    - config: 额外配置（可选）
+    
+    返回：
+    - task_id: 任务 ID，可用于查询发布结果
+    - status: 任务状态（pending/running/completed/failed）
+    """
+    if not RELEASE_AGENT_AVAILABLE:
+        return {
+            "success": False,
+            "message": "发布 Agent 模块未安装"
+        }
+    
+    import uuid
+    task_id = str(uuid.uuid4())
+    
+    # 创建任务记录
+    release_tasks[task_id] = {
+        "task_id": task_id,
+        "status": "pending",
+        "created_at": datetime.now().isoformat(),
+        "request": {
+            "platform": request.platform,
+            "project_type": request.project_type,
+            "version": request.version,
+            "config": request.config
+        },
+        "result": None,
+        "error": None
+    }
+    
+    # 异步执行发布
+    asyncio.create_task(
+        _execute_release_task(
+            task_id,
+            request.code,
+            request.test,
+            request.platform,
+            request.project_type,
+            request.version,
+            request.config
+        )
+    )
+    
+    return {
+        "success": True,
+        "task_id": task_id,
+        "status": "pending",
+        "message": "发布任务已创建"
+    }
+
+
+async def _execute_release_task(
+    task_id: str,
+    code: dict,
+    test: Optional[dict],
+    platform: str,
+    project_type: str,
+    version: Optional[str],
+    config: Optional[dict]
+):
+    """
+    执行发布任务（内部函数）
+    """
+    task = release_tasks[task_id]
+    task["status"] = "running"
+    task["started_at"] = datetime.now().isoformat()
+    
+    try:
+        # 获取 LLM 调用函数
+        from workflow import call_llm
+        
+        # 创建 ReleaseAgent 实例
+        agent = ReleaseAgent(
+            llm_client=call_llm,
+            config={
+                "platform": platform,
+                "project_type": project_type,
+                "version": version,
+                **(config or {})
+            }
+        )
+        
+        # 创建上下文
+        from agent_plugin import AgentContext
+        context = AgentContext(
+            workflow_id=task_id,
+            input_data={},
+            artifacts={
+                "code": code,
+                "test": test or {}
+            }
+        )
+        
+        # 执行发布
+        result = agent.execute(context)
+        
+        # 更新任务状态
+        task["status"] = "completed" if result.success else "failed"
+        task["completed_at"] = datetime.now().isoformat()
+        task["result"] = {
+            "success": result.success,
+            "output": result.output,
+            "score": result.score,
+            "metadata": result.metadata
+        }
+        
+        if not result.success:
+            task["error"] = result.error
+        
+        # 记录审计日志
+        if AUDIT_AVAILABLE:
+            try:
+                from audit import AuditActionType, AuditSeverity, get_audit_manager
+                audit_manager = get_audit_manager()
+                audit_manager.log(
+                    action_type=AuditActionType.WORKFLOW_COMPLETE,
+                    message=f"发布任务完成: {platform} - {version or 'auto'}",
+                    severity=AuditSeverity.INFO if result.success else AuditSeverity.ERROR,
+                    resource_type="release",
+                    resource_id=task_id,
+                    details={
+                        "platform": platform,
+                        "project_type": project_type,
+                        "version": version,
+                        "success": result.success
+                    }
+                )
+            except Exception as e:
+                print(f"⚠️ 记录审计日志失败: {e}")
+        
+    except Exception as e:
+        # 更新任务失败状态
+        task["status"] = "failed"
+        task["completed_at"] = datetime.now().isoformat()
+        task["error"] = str(e)
+
+
+@app.get("/api/agents/release/{task_id}")
+async def get_release_result(task_id: str):
+    """
+    获取发布结果
+    
+    根据任务 ID 查询发布结果。
+    
+    返回：
+    - task_id: 任务 ID
+    - status: 任务状态（pending/running/completed/failed）
+    - result: 发布结果（如果已完成）
+    - error: 错误信息（如果失败）
+    """
+    if not RELEASE_AGENT_AVAILABLE:
+        return {
+            "success": False,
+            "message": "发布 Agent 模块未安装"
+        }
+    
+    if task_id not in release_tasks:
+        return {
+            "success": False,
+            "message": f"任务不存在: {task_id}"
+        }
+    
+    task = release_tasks[task_id]
+    
+    response = {
+        "success": True,
+        "task_id": task["task_id"],
+        "status": task["status"],
+        "created_at": task["created_at"],
+        "result": task.get("result"),
+        "error": task.get("error")
+    }
+    
+    if task["status"] == "completed" and task.get("result"):
+        result = task["result"]
+        output = result.get("output", {})
+        
+        # 添加详细发布信息
+        if isinstance(output, dict):
+            response["release_info"] = {
+                "platform": output.get("platform"),
+                "platform_name": output.get("platform_name"),
+                "version": output.get("version"),
+                "release_time": output.get("release_time"),
+                "release_url": output.get("release_url"),
+                "release_log": output.get("release_log"),
+                "download_links": output.get("download_links", []),
+                "status": output.get("status")
+            }
+    
+    return response
+
+
+@app.get("/api/agents/release/platforms")
+async def get_release_platforms():
+    """
+    获取支持的平台列表
+    
+    返回所有支持的发布平台及其配置要求。
+    
+    返回：
+    - platforms: 平台列表，每个平台包含 id, name, description, requires 等信息
+    """
+    if not RELEASE_AGENT_AVAILABLE:
+        return {
+            "success": False,
+            "message": "发布 Agent 模块未安装"
+        }
+    
+    platforms = ReleaseAgent.get_supported_platforms()
+    
+    platform_list = [
+        {
+            "id": platform_id,
+            **platform_info
+        }
+        for platform_id, platform_info in platforms.items()
+    ]
+    
+    return {
+        "success": True,
+        "platforms": platform_list,
+        "count": len(platform_list)
+    }
+
+
+@app.get("/api/agents/release")
+async def list_release_tasks(limit: int = 50, status: Optional[str] = None):
+    """
+    列出发布任务
+    
+    查询所有发布任务记录。
+    
+    查询参数：
+    - limit: 返回数量限制（默认 50）
+    - status: 按状态筛选（pending/running/completed/failed）
+    """
+    if not RELEASE_AGENT_AVAILABLE:
+        return {
+            "success": False,
+            "message": "发布 Agent 模块未安装",
+            "tasks": []
+        }
+    
+    tasks = list(release_tasks.values())
+    
+    # 按状态筛选
+    if status:
+        tasks = [t for t in tasks if t["status"] == status]
+    
+    # 按创建时间倒序
+    tasks.sort(key=lambda t: t["created_at"], reverse=True)
+    
+    # 限制数量
+    tasks = tasks[:limit]
+    
+    # 简化返回数据
+    simplified_tasks = []
+    for task in tasks:
+        simplified_tasks.append({
+            "task_id": task["task_id"],
+            "status": task["status"],
+            "created_at": task["created_at"],
+            "platform": task["request"]["platform"],
+            "project_type": task["request"]["project_type"],
+            "version": task["request"]["version"],
+            "has_result": task.get("result") is not None
+        })
+    
+    return {
+        "success": True,
+        "tasks": simplified_tasks,
+        "count": len(simplified_tasks)
+    }
+
+
+@app.delete("/api/agents/release/{task_id}")
+async def delete_release_task(task_id: str):
+    """
+    删除发布任务
+    
+    删除指定的发布任务记录。
+    """
+    if not RELEASE_AGENT_AVAILABLE:
+        return {
+            "success": False,
+            "message": "发布 Agent 模块未安装"
+        }
+    
+    if task_id not in release_tasks:
+        return {
+            "success": False,
+            "message": f"任务不存在: {task_id}"
+        }
+    
+    del release_tasks[task_id]
+    
+    return {
+        "success": True,
+        "message": "任务已删除"
+    }
+
+
+# ============================================================
 # 测试生成 API
 # ============================================================
 
@@ -1997,6 +2339,374 @@ async def cleanup_old_audit_logs(days: int = 90):
         }
     except Exception as e:
         return {"success": False, "message": str(e)}
+
+# ============================================================
+# 测试执行 Agent API
+# ============================================================
+
+# 存储测试执行结果（简单内存存储，生产环境应使用数据库）
+test_execution_results: Dict[str, Dict[str, Any]] = {}
+
+
+class TestExecutionRequest(BaseModel):
+    """测试执行请求"""
+    test_path: str = "tests/"
+    framework: Optional[str] = None
+    project_type: str = "calculator"
+    test_cases: Optional[Dict[str, Any]] = None
+
+
+@app.post("/api/agents/test-execution")
+async def execute_tests(request: TestExecutionRequest):
+    """
+    执行测试
+    
+    执行指定路径的测试用例并返回结果
+    
+    Args:
+        request: 测试执行请求
+            - test_path: 测试文件路径（默认: tests/）
+            - framework: 测试框架（pytest/jest/junit，可选，自动检测）
+            - project_type: 项目类型（默认: calculator）
+            - test_cases: 测试用例数据（可选，如果不提供会自动生成）
+    
+    Returns:
+        测试执行结果
+    """
+    from workflow import run_test_execution_agent, test_generation_agent
+    import uuid
+    
+    execution_id = f"test_exec_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{str(uuid.uuid4())[:8]}"
+    
+    try:
+        # 如果没有提供测试用例，先生成测试用例
+        if not request.test_cases:
+            # 使用 mock 测试用例
+            test_cases = _generate_default_test_cases(request.framework or "pytest")
+        else:
+            test_cases = request.test_cases
+        
+        # 确保测试用例有所需字段
+        if "framework" not in test_cases:
+            test_cases["framework"] = request.framework or "pytest"
+        if "test_suites" not in test_cases:
+            test_cases["test_suites"] = {"unit": [], "integration": [], "e2e": []}
+        if "coverage_estimate" not in test_cases:
+            test_cases["coverage_estimate"] = {"overall": 0.5}
+        
+        # 记录审计日志 - 测试执行开始
+        if AUDIT_AVAILABLE:
+            log_agent_action(
+                agent_name="test_execution",
+                action="start",
+                details={
+                    "execution_id": execution_id,
+                    "test_path": request.test_path,
+                    "framework": test_cases.get("framework"),
+                    "project_type": request.project_type
+                }
+            )
+        
+        # 执行测试
+        result = run_test_execution_agent(
+            test_cases=test_cases,
+            test_path=request.test_path,
+            project_type=request.project_type
+        )
+        
+        # 添加执行 ID
+        result["execution_id"] = execution_id
+        
+        # 存储结果
+        test_execution_results[execution_id] = result
+        
+        # 记录审计日志 - 测试执行完成
+        if AUDIT_AVAILABLE:
+            log_agent_action(
+                agent_name="test_execution",
+                action="complete",
+                details={
+                    "execution_id": execution_id,
+                    "status": result.get("status"),
+                    "total_tests": result.get("total_tests"),
+                    "passed": result.get("passed"),
+                    "failed": result.get("failed"),
+                    "execution_time": result.get("execution_time")
+                }
+            )
+        
+        return {
+            "success": True,
+            "execution_id": execution_id,
+            "result": result,
+            "message": f"测试执行完成: {result.get('passed', 0)} passed, {result.get('failed', 0)} failed"
+        }
+        
+    except Exception as e:
+        # 记录审计日志 - 测试执行失败
+        if AUDIT_AVAILABLE:
+            log_agent_action(
+                agent_name="test_execution",
+                action="error",
+                details={
+                    "execution_id": execution_id,
+                    "error": str(e)
+                }
+            )
+        
+        return {
+            "success": False,
+            "execution_id": execution_id,
+            "error": str(e),
+            "message": f"测试执行失败: {str(e)}"
+        }
+
+
+@app.get("/api/agents/test-execution/{execution_id}")
+async def get_test_execution_result(execution_id: str):
+    """
+    获取测试执行结果
+    
+    根据执行 ID 获取之前执行的测试结果
+    
+    Args:
+        execution_id: 测试执行 ID
+    
+    Returns:
+        测试执行结果
+    """
+    if execution_id not in test_execution_results:
+        return {
+            "success": False,
+            "message": f"未找到执行记录: {execution_id}"
+        }
+    
+    result = test_execution_results[execution_id]
+    
+    return {
+        "success": True,
+        "execution_id": execution_id,
+        "result": result
+    }
+
+
+@app.get("/api/agents/test-execution")
+async def list_test_executions(limit: int = 20):
+    """
+    列出测试执行记录
+    
+    获取最近的测试执行记录
+    
+    Args:
+        limit: 返回数量限制（默认: 20）
+    
+    Returns:
+        测试执行记录列表
+    """
+    # 按时间倒序排列
+    executions = sorted(
+        [
+            {
+                "execution_id": exec_id,
+                "framework": result.get("framework"),
+                "test_path": result.get("test_path"),
+                "status": result.get("status"),
+                "total_tests": result.get("total_tests"),
+                "passed": result.get("passed"),
+                "failed": result.get("failed"),
+                "execution_time": result.get("execution_time"),
+                "success_rate": result.get("success_rate")
+            }
+            for exec_id, result in test_execution_results.items()
+        ],
+        key=lambda x: x["execution_id"],
+        reverse=True
+    )
+    
+    return {
+        "success": True,
+        "executions": executions[:limit],
+        "total": len(executions)
+    }
+
+
+@app.delete("/api/agents/test-execution/{execution_id}")
+async def delete_test_execution(execution_id: str):
+    """
+    删除测试执行记录
+    
+    删除指定的测试执行记录
+    
+    Args:
+        execution_id: 测试执行 ID
+    
+    Returns:
+        删除结果
+    """
+    if execution_id not in test_execution_results:
+        return {
+            "success": False,
+            "message": f"未找到执行记录: {execution_id}"
+        }
+    
+    # 记录审计日志
+    if AUDIT_AVAILABLE:
+        log_agent_action(
+            agent_name="test_execution",
+            action="delete",
+            details={
+                "execution_id": execution_id
+            }
+        )
+    
+    del test_execution_results[execution_id]
+    
+    return {
+        "success": True,
+        "message": f"已删除执行记录: {execution_id}"
+    }
+
+
+def _generate_default_test_cases(framework: str = "pytest") -> Dict[str, Any]:
+    """
+    生成默认测试用例（用于测试）
+    
+    Args:
+        framework: 测试框架
+    
+    Returns:
+        默认测试用例
+    """
+    if framework == "jest":
+        return {
+            "framework": "jest",
+            "language": "javascript",
+            "test_suites": {
+                "unit": [
+                    {
+                        "name": "test addition",
+                        "test_code": "test('addition', () => { expect(1+1).toBe(2); });",
+                        "file_path": "calculator.test.js"
+                    }
+                ],
+                "integration": [],
+                "e2e": []
+            },
+            "coverage_estimate": {
+                "unit": 0.80,
+                "integration": 0.50,
+                "e2e": 0.30,
+                "overall": 0.53
+            }
+        }
+    elif framework == "junit":
+        return {
+            "framework": "junit",
+            "language": "java",
+            "test_suites": {
+                "unit": [
+                    {
+                        "name": "testAddition",
+                        "test_code": "@Test public void testAddition() { assertEquals(2, 1+1); }",
+                        "file_path": "CalculatorTest.java"
+                    }
+                ],
+                "integration": [],
+                "e2e": []
+            },
+            "coverage_estimate": {
+                "unit": 0.75,
+                "integration": 0.45,
+                "e2e": 0.25,
+                "overall": 0.48
+            }
+        }
+    else:  # pytest
+        return {
+            "framework": "pytest",
+            "language": "python",
+            "test_suites": {
+                "unit": [
+                    {
+                        "name": "test_addition",
+                        "test_code": "def test_addition(): assert 1 + 1 == 2",
+                        "file_path": "test_calculator.py"
+                    },
+                    {
+                        "name": "test_subtraction",
+                        "test_code": "def test_subtraction(): assert 5 - 3 == 2",
+                        "file_path": "test_calculator.py"
+                    },
+                    {
+                        "name": "test_multiplication",
+                        "test_code": "def test_multiplication(): assert 3 * 4 == 12",
+                        "file_path": "test_calculator.py"
+                    },
+                    {
+                        "name": "test_division",
+                        "test_code": "def test_division(): assert 10 / 2 == 5",
+                        "file_path": "test_calculator.py"
+                    }
+                ],
+                "integration": [
+                    {
+                        "name": "test_sequence_operations",
+                        "test_code": "def test_sequence_operations(): pass",
+                        "file_path": "test_integration.py"
+                    }
+                ],
+                "e2e": [
+                    {
+                        "name": "test_user_scenario",
+                        "test_code": "def test_user_scenario(): pass",
+                        "file_path": "test_e2e.py"
+                    }
+                ]
+            },
+            "coverage_estimate": {
+                "unit": 0.85,
+                "integration": 0.60,
+                "e2e": 0.40,
+                "overall": 0.62
+            }
+        }
+
+
+def log_agent_action(agent_name: str, action: str, details: Dict[str, Any]):
+    """
+    记录 Agent 操作审计日志
+    
+    Args:
+        agent_name: Agent 名称
+        action: 操作类型
+        details: 详细信息
+    """
+    if not AUDIT_AVAILABLE:
+        return
+    
+    try:
+        # 映射到审计动作类型
+        action_mapping = {
+            "start": AuditActionType.AGENT_EXECUTE,
+            "complete": AuditActionType.AGENT_COMPLETE,
+            "error": AuditActionType.AGENT_ERROR,
+            "delete": AuditActionType.ARTIFACT_DELETE
+        }
+        
+        audit_action = action_mapping.get(action, AuditActionType.CUSTOM)
+        
+        manager = get_audit_manager()
+        manager.log(
+            action=audit_action,
+            severity=AuditSeverity.INFO,
+            agent_name=agent_name,
+            action_name=action,
+            details=details,
+            message=f"{agent_name} - {action}"
+        )
+    except Exception as e:
+        print(f"⚠️ 审计日志记录失败: {e}")
+
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
