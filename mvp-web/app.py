@@ -1240,6 +1240,17 @@ except ImportError:
     REVIEW_AVAILABLE = False
     print("⚠️ review 模块未找到")
 
+# 导入审计系统
+try:
+    from audit import (
+        AuditManager, AuditActionType, AuditSeverity,
+        get_audit_manager
+    )
+    AUDIT_AVAILABLE = True
+except ImportError:
+    AUDIT_AVAILABLE = False
+    print("⚠️ audit 模块未找到")
+
 @app.get("/api/review/stats")
 async def get_review_stats():
     """获取审核统计"""
@@ -1456,6 +1467,534 @@ async def delete_review(review_id: str):
             }
         else:
             return {"success": False, "message": "审核记录不存在"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+# ============================================================
+# 测试生成 API
+# ============================================================
+
+# 导入测试生成 Agent
+try:
+    sys.path.insert(0, str(Path(__file__).parent.parent / "mvp-impl"))
+    from agent_plugin import registry as agent_registry
+    TEST_GENERATION_AVAILABLE = True
+except ImportError:
+    TEST_GENERATION_AVAILABLE = False
+    print("⚠️ agent_plugin 模块未找到，测试生成 API 不可用")
+
+# 存储测试生成任务
+test_generation_tasks: Dict[str, Dict[str, Any]] = {}
+
+
+class TestGenerationRequest(BaseModel):
+    """测试生成请求"""
+    design: dict  # 设计产物
+    code: dict    # 代码产物
+    framework: Optional[str] = None  # 指定测试框架（pytest/jest/junit），默认自动检测
+
+
+@app.post("/api/agents/test-generation")
+async def generate_tests(request: TestGenerationRequest):
+    """
+    执行测试生成
+    
+    根据提供的代码产物和设计产物，生成测试用例。
+    支持多种测试类型（单元测试、集成测试、端到端测试）和测试框架（pytest、jest、JUnit）。
+    
+    请求体：
+    - design: 设计产物（design.json 内容）
+    - code: 代码产物（code.json 内容）
+    - framework: 可选，指定测试框架（pytest/jest/junit）
+    
+    返回：
+    - task_id: 任务 ID，可用于查询生成结果
+    - status: 任务状态（pending/running/completed/failed）
+    """
+    if not TEST_GENERATION_AVAILABLE:
+        return {
+            "success": False,
+            "message": "测试生成模块未安装"
+        }
+    
+    import uuid
+    task_id = str(uuid.uuid4())
+    
+    # 创建任务记录
+    test_generation_tasks[task_id] = {
+        "task_id": task_id,
+        "status": "pending",
+        "created_at": datetime.now().isoformat(),
+        "request": {
+            "design": request.design,
+            "code": request.code,
+            "framework": request.framework
+        },
+        "result": None,
+        "error": None
+    }
+    
+    # 异步执行测试生成
+    asyncio.create_task(
+        _execute_test_generation(
+            task_id,
+            request.design,
+            request.code,
+            request.framework
+        )
+    )
+    
+    return {
+        "success": True,
+        "task_id": task_id,
+        "status": "pending",
+        "message": "测试生成任务已创建"
+    }
+
+
+async def _execute_test_generation(
+    task_id: str,
+    design: dict,
+    code: dict,
+    framework: Optional[str] = None
+):
+    """
+    执行测试生成（内部函数）
+    """
+    task = test_generation_tasks[task_id]
+    task["status"] = "running"
+    task["started_at"] = datetime.now().isoformat()
+    
+    try:
+        # 获取 TestGenerationAgent
+        from workflow import call_llm
+        agent = agent_registry.get("test_generation", llm_client=call_llm)
+        
+        # 创建上下文
+        from agent_plugin import AgentContext
+        context = AgentContext(
+            workflow_id=task_id,
+            input_data={},
+            artifacts={
+                "design": design,
+                "code": code
+            }
+        )
+        
+        # 如果指定了框架，设置到 agent 配置
+        if framework:
+            agent.config["framework"] = framework
+        
+        # 执行测试生成
+        result = agent.execute(context)
+        
+        # 更新任务状态
+        task["status"] = "completed"
+        task["completed_at"] = datetime.now().isoformat()
+        task["result"] = {
+            "success": result.success,
+            "output": result.output,
+            "score": result.score,
+            "metadata": result.metadata
+        }
+        
+    except Exception as e:
+        # 更新任务失败状态
+        task["status"] = "failed"
+        task["completed_at"] = datetime.now().isoformat()
+        task["error"] = str(e)
+
+
+@app.get("/api/agents/test-generation/{task_id}")
+async def get_test_generation_result(task_id: str):
+    """
+    获取测试生成结果
+    
+    根据任务 ID 查询测试生成结果。
+    
+    返回：
+    - task_id: 任务 ID
+    - status: 任务状态（pending/running/completed/failed）
+    - result: 生成结果（如果已完成）
+    - error: 错误信息（如果失败）
+    """
+    if not TEST_GENERATION_AVAILABLE:
+        return {
+            "success": False,
+            "message": "测试生成模块未安装"
+        }
+    
+    if task_id not in test_generation_tasks:
+        return {
+            "success": False,
+            "message": f"任务不存在: {task_id}"
+        }
+    
+    task = test_generation_tasks[task_id]
+    
+    response = {
+        "success": True,
+        "task_id": task["task_id"],
+        "status": task["status"],
+        "created_at": task["created_at"],
+        "result": task.get("result"),
+        "error": task.get("error")
+    }
+    
+    if task["status"] == "completed" and task.get("result"):
+        result = task["result"]
+        output = result.get("output", {})
+        
+        # 添加详细统计信息
+        if isinstance(output, dict):
+            test_suites = output.get("test_suites", {})
+            coverage = output.get("coverage_estimate", {})
+            
+            response["statistics"] = {
+                "framework": output.get("framework"),
+                "language": output.get("language"),
+                "total_tests": sum(len(tests) for tests in test_suites.values()),
+                "test_distribution": {
+                    "unit": len(test_suites.get("unit", [])),
+                    "integration": len(test_suites.get("integration", [])),
+                    "e2e": len(test_suites.get("e2e", []))
+                },
+                "coverage_estimate": coverage,
+                "quality_score": result.get("score", 0)
+            }
+    
+    return response
+
+
+@app.get("/api/agents/test-generation")
+async def list_test_generation_tasks(limit: int = 50, status: Optional[str] = None):
+    """
+    列出测试生成任务
+    
+    查询所有测试生成任务记录。
+    
+    查询参数：
+    - limit: 返回数量限制（默认 50）
+    - status: 按状态筛选（pending/running/completed/failed）
+    """
+    if not TEST_GENERATION_AVAILABLE:
+        return {
+            "success": False,
+            "message": "测试生成模块未安装",
+            "tasks": []
+        }
+    
+    tasks = list(test_generation_tasks.values())
+    
+    # 按状态筛选
+    if status:
+        tasks = [t for t in tasks if t["status"] == status]
+    
+    # 按创建时间倒序
+    tasks.sort(key=lambda t: t["created_at"], reverse=True)
+    
+    # 限制数量
+    tasks = tasks[:limit]
+    
+    # 简化返回数据
+    simplified_tasks = []
+    for task in tasks:
+        simplified_tasks.append({
+            "task_id": task["task_id"],
+            "status": task["status"],
+            "created_at": task["created_at"],
+            "has_result": task.get("result") is not None
+        })
+    
+    return {
+        "success": True,
+        "tasks": simplified_tasks,
+        "count": len(simplified_tasks)
+    }
+
+
+@app.delete("/api/agents/test-generation/{task_id}")
+async def delete_test_generation_task(task_id: str):
+    """
+    删除测试生成任务
+    
+    删除指定的测试生成任务记录。
+    """
+    if not TEST_GENERATION_AVAILABLE:
+        return {
+            "success": False,
+            "message": "测试生成模块未安装"
+        }
+    
+    if task_id not in test_generation_tasks:
+        return {
+            "success": False,
+            "message": f"任务不存在: {task_id}"
+        }
+    
+    del test_generation_tasks[task_id]
+    
+    return {
+        "success": True,
+        "message": "任务已删除"
+    }
+
+# ============================================================
+# 审计系统 API
+# ============================================================
+
+@app.get("/api/audit/logs")
+async def list_audit_logs(
+    start_time: Optional[str] = None,
+    end_time: Optional[str] = None,
+    project_id: Optional[str] = None,
+    action_type: Optional[str] = None,
+    severity: Optional[str] = None,
+    resource_type: Optional[str] = None,
+    resource_id: Optional[str] = None,
+    limit: int = 100,
+    offset: int = 0
+):
+    """
+    列出审计日志
+    
+    支持的查询参数:
+    - start_time: 开始时间 (ISO 格式)
+    - end_time: 结束时间 (ISO 格式)
+    - project_id: 项目 ID
+    - action_type: 操作类型 (workflow_start, artifact_create, llm_call 等)
+    - severity: 严重级别 (info, warning, error, critical)
+    - resource_type: 资源类型 (workflow, artifact, review, llm)
+    - resource_id: 资源 ID
+    - limit: 返回数量限制 (默认 100)
+    - offset: 偏移量
+    """
+    if not AUDIT_AVAILABLE:
+        return {"success": False, "message": "审计系统模块未安装", "logs": []}
+    
+    try:
+        manager = get_audit_manager()
+        logs = manager.list_logs(
+            start_time=start_time,
+            end_time=end_time,
+            project_id=project_id,
+            action_type=action_type,
+            severity=severity,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            limit=limit,
+            offset=offset
+        )
+        
+        return {
+            "success": True,
+            "logs": logs,
+            "count": len(logs),
+            "offset": offset,
+            "limit": limit
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e), "logs": []}
+
+
+@app.get("/api/audit/logs/{log_id}")
+async def get_audit_log(log_id: str):
+    """获取单条审计日志详情"""
+    if not AUDIT_AVAILABLE:
+        return {"success": False, "message": "审计系统模块未安装"}
+    
+    try:
+        manager = get_audit_manager()
+        log = manager.get_log(log_id)
+        
+        if log:
+            return {
+                "success": True,
+                "log": log
+            }
+        else:
+            return {"success": False, "message": "审计日志不存在"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+
+@app.get("/api/audit/stats")
+async def get_audit_stats(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    project_id: Optional[str] = None
+):
+    """
+    获取审计统计数据
+    
+    查询参数:
+    - start_date: 开始日期 (YYYY-MM-DD)
+    - end_date: 结束日期 (YYYY-MM-DD)
+    - project_id: 项目 ID
+    """
+    if not AUDIT_AVAILABLE:
+        return {"success": False, "message": "审计系统模块未安装"}
+    
+    try:
+        manager = get_audit_manager()
+        stats = manager.get_stats(
+            start_date=start_date,
+            end_date=end_date,
+            project_id=project_id
+        )
+        
+        return {
+            "success": True,
+            "stats": stats.to_dict()
+        }
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+
+@app.get("/api/audit/export")
+async def export_audit_logs(
+    start_time: Optional[str] = None,
+    end_time: Optional[str] = None,
+    project_id: Optional[str] = None,
+    action_type: Optional[str] = None,
+    format: str = "json"
+):
+    """
+    导出审计日志
+    
+    查询参数:
+    - start_time: 开始时间 (ISO 格式)
+    - end_time: 结束时间 (ISO 格式)
+    - project_id: 项目 ID
+    - action_type: 操作类型
+    - format: 导出格式 (json 或 csv)
+    """
+    if not AUDIT_AVAILABLE:
+        return {"success": False, "message": "审计系统模块未安装"}
+    
+    try:
+        manager = get_audit_manager()
+        export_content = manager.export_logs(
+            start_time=start_time,
+            end_time=end_time,
+            project_id=project_id,
+            action_type=action_type,
+            format=format
+        )
+        
+        from fastapi.responses import Response
+        media_type = "application/json" if format == "json" else "text/csv"
+        filename = f"audit_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{format}"
+        
+        return Response(
+            content=export_content,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f"attachment; filename={filename}"
+            }
+        )
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+
+class CreateAuditLogRequest(BaseModel):
+    """创建审计日志请求"""
+    action_type: str
+    message: str
+    severity: Optional[str] = "info"
+    project_id: Optional[str] = None
+    user_id: Optional[str] = None
+    resource_type: Optional[str] = None
+    resource_id: Optional[str] = None
+    details: Optional[Dict[str, Any]] = None
+    metadata: Optional[Dict[str, Any]] = None
+
+
+@app.post("/api/audit/logs")
+async def create_audit_log(request: CreateAuditLogRequest):
+    """创建审计日志"""
+    if not AUDIT_AVAILABLE:
+        return {"success": False, "message": "审计系统模块未安装"}
+    
+    try:
+        manager = get_audit_manager()
+        
+        # 转换枚举类型
+        action_type = AuditActionType(request.action_type)
+        severity = AuditSeverity(request.severity or "info")
+        
+        log = manager.log(
+            action_type=action_type,
+            message=request.message,
+            severity=severity,
+            project_id=request.project_id,
+            user_id=request.user_id,
+            resource_type=request.resource_type,
+            resource_id=request.resource_id,
+            details=request.details,
+            metadata=request.metadata
+        )
+        
+        return {
+            "success": True,
+            "log": log.to_dict(),
+            "message": "审计日志已创建"
+        }
+    except ValueError as e:
+        return {"success": False, "message": f"参数错误: {str(e)}"}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+
+@app.get("/api/audit/action-types")
+async def get_audit_action_types():
+    """获取所有支持的审计操作类型"""
+    if not AUDIT_AVAILABLE:
+        return {"success": False, "message": "审计系统模块未安装"}
+    
+    action_types = [
+        {"value": t.value, "name": t.name}
+        for t in AuditActionType
+    ]
+    
+    return {
+        "success": True,
+        "action_types": action_types
+    }
+
+
+@app.get("/api/audit/severities")
+async def get_audit_severities():
+    """获取所有支持的严重级别"""
+    if not AUDIT_AVAILABLE:
+        return {"success": False, "message": "审计系统模块未安装"}
+    
+    severities = [
+        {"value": s.value, "name": s.name}
+        for s in AuditSeverity
+    ]
+    
+    return {
+        "success": True,
+        "severities": severities
+    }
+
+
+@app.post("/api/audit/cleanup")
+async def cleanup_old_audit_logs(days: int = 90):
+    """清理旧审计日志（默认保留 90 天）"""
+    if not AUDIT_AVAILABLE:
+        return {"success": False, "message": "审计系统模块未安装"}
+    
+    try:
+        manager = get_audit_manager()
+        deleted_count = manager.cleanup_old_logs(days)
+        
+        return {
+            "success": True,
+            "deleted_count": deleted_count,
+            "message": f"已清理 {deleted_count} 条旧日志"
+        }
     except Exception as e:
         return {"success": False, "message": str(e)}
 

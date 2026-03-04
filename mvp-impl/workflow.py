@@ -75,6 +75,19 @@ except ImportError:
     NOTIFICATION_AVAILABLE = False
     print("⚠️ notification 模块未找到，跳过通知")
 
+# 导入审计系统
+try:
+    from audit import (
+        AuditManager, AuditActionType, AuditSeverity,
+        get_audit_manager, log_workflow_start, log_workflow_complete,
+        log_workflow_fail, log_artifact_create, log_artifact_update,
+        log_llm_call, log_llm_success, log_llm_fail
+    )
+    AUDIT_AVAILABLE = True
+except ImportError:
+    AUDIT_AVAILABLE = False
+    print("⚠️ audit 模块未找到，跳过审计")
+
 # 配置
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "mock")  # openai / anthropic / mock
 
@@ -131,6 +144,16 @@ def save_artifact(name: str, content: str):
                     changes="工作流自动更新"
                 )
                 print(f"  📦 数据库版本已更新: {artifact_id}")
+                
+                # 记录审计日志 - 产物更新
+                if AUDIT_AVAILABLE:
+                    log_artifact_update(
+                        project_id=CURRENT_PROJECT_ID,
+                        artifact_id=artifact_id,
+                        artifact_name=name,
+                        version=existing[0]["current_version"],
+                        changes="工作流自动更新"
+                    )
             else:
                 # 创建新产物
                 artifact = db_manager.create_artifact(
@@ -142,6 +165,15 @@ def save_artifact(name: str, content: str):
                     metadata={"execution_id": CURRENT_EXECUTION_ID}
                 )
                 print(f"  📦 数据库已保存: {artifact.id}")
+                
+                # 记录审计日志 - 产物创建
+                if AUDIT_AVAILABLE:
+                    log_artifact_create(
+                        project_id=CURRENT_PROJECT_ID,
+                        artifact_id=artifact.id,
+                        artifact_name=name,
+                        artifact_type=artifact_type.value
+                    )
                 
         except Exception as e:
             print(f"⚠️ 数据库保存失败: {e}")
@@ -702,6 +734,371 @@ def extract_code_from_response(response: str) -> str:
 
 
 # ============================================================
+# Agent: 测试生成
+# ============================================================
+
+def test_generation_agent(design_content: str, code_result: dict) -> dict:
+    """
+    测试生成 Agent
+    根据设计和代码生成测试用例
+    
+    Args:
+        design_content: 技术设计文档
+        code_result: 代码生成结果（包含 files 等）
+    
+    Returns:
+        测试用例结果（包含 test_suites, coverage_estimate 等）
+    """
+    print("\n" + "="*60)
+    print("🧪 Agent: 测试生成")
+    print("="*60)
+    
+    system_prompt = """你是一个资深的测试工程师，需要为代码生成全面的测试用例。
+
+请生成以下三种类型的测试：
+1. 单元测试 (unit) - 测试单个函数或类方法
+2. 集成测试 (integration) - 测试多个模块之间的交互
+3. 端到端测试 (e2e) - 测试完整的用户场景
+
+输出 JSON 格式，包含以下字段：
+{
+  "framework": "pytest/jest/junit",
+  "language": "python/javascript/java",
+  "test_suites": {
+    "unit": [
+      {
+        "name": "测试名称",
+        "description": "测试描述",
+        "test_type": "unit",
+        "input_data": {},
+        "expected_output": {},
+        "test_code": "测试代码",
+        "file_path": "test_xxx.py"
+      }
+    ],
+    "integration": [...],
+    "e2e": [...]
+  },
+  "coverage_estimate": {
+    "unit": 0.0,
+    "integration": 0.0,
+    "e2e": 0.0,
+    "overall": 0.0
+  },
+  "setup_instructions": "如何运行测试"
+}"""
+
+    # 检测代码语言
+    language = _detect_code_language(code_result)
+    framework_name = {"python": "pytest", "javascript": "jest", "java": "junit"}.get(language, "pytest")
+    
+    # 提取代码内容
+    code_info = json.dumps(code_result, ensure_ascii=False, indent=2)[:2000]
+    design_info = str(design_content)[:1000]
+    
+    prompt = f"""请根据以下设计和代码生成测试用例：
+
+## 技术设计
+{design_info}
+
+## 代码实现
+{code_info}
+
+请生成完整的测试用例，包括：
+1. 单元测试 - 覆盖所有主要函数/方法
+2. 集成测试 - 测试模块间交互
+3. 端到端测试 - 测试用户场景
+
+使用 {framework_name} 框架语法。输出 JSON 格式。"""
+
+    response = call_llm(prompt, system_prompt)
+    
+    # 解析结果
+    try:
+        if "```json" in response:
+            json_str = response.split("```json")[1].split("```")[0].strip()
+        elif "```" in response:
+            json_str = response.split("```")[1].split("```")[0].strip()
+        else:
+            json_str = response.strip()
+        test_cases = json.loads(json_str)
+    except Exception as e:
+        # 如果解析失败，生成 Mock 测试
+        print(f"⚠️ 测试响应解析失败: {e}，使用 Mock 测试")
+        test_cases = _generate_mock_tests(language, code_result)
+    
+    # 确保必要字段存在
+    if "framework" not in test_cases:
+        test_cases["framework"] = framework_name
+    if "language" not in test_cases:
+        test_cases["language"] = language
+    if "test_suites" not in test_cases:
+        test_cases["test_suites"] = {"unit": [], "integration": [], "e2e": []}
+    if "coverage_estimate" not in test_cases:
+        test_cases["coverage_estimate"] = {"unit": 0.5, "integration": 0.3, "e2e": 0.2, "overall": 0.35}
+    if "setup_instructions" not in test_cases:
+        test_cases["setup_instructions"] = _get_setup_instructions(framework_name)
+    
+    # 保存测试文件
+    _save_test_files(test_cases)
+    
+    # 保存产物记录
+    save_artifact("06_test", json.dumps(test_cases, ensure_ascii=False, indent=2))
+    
+    # 质量评分（对测试内容评分）
+    quality_report = score_artifact("test", test_cases, "test")
+    if quality_report:
+        test_cases["_quality"] = quality_report
+    
+    # 打印统计信息
+    test_suites = test_cases.get("test_suites", {})
+    unit_count = len(test_suites.get("unit", []))
+    integration_count = len(test_suites.get("integration", []))
+    e2e_count = len(test_suites.get("e2e", []))
+    total_count = unit_count + integration_count + e2e_count
+    
+    print(f"✅ 测试用例已生成:")
+    print(f"  - 单元测试: {unit_count} 个")
+    print(f"  - 集成测试: {integration_count} 个")
+    print(f"  - 端到端测试: {e2e_count} 个")
+    print(f"  - 总计: {total_count} 个测试")
+    
+    coverage = test_cases.get("coverage_estimate", {})
+    print(f"📊 预估覆盖率:")
+    print(f"  - 单元测试: {coverage.get('unit', 0)*100:.1f}%")
+    print(f"  - 集成测试: {coverage.get('integration', 0)*100:.1f}%")
+    print(f"  - 端到端测试: {coverage.get('e2e', 0)*100:.1f}%")
+    print(f"  - 总体: {coverage.get('overall', 0)*100:.1f}%")
+    
+    return test_cases
+
+
+def _detect_code_language(code_result: dict) -> str:
+    """检测代码语言"""
+    if not isinstance(code_result, dict):
+        return "python"
+    
+    files = code_result.get("files", [])
+    if not files:
+        return "python"
+    
+    # 检查文件扩展名
+    for file in files:
+        path = file.get("path", "")
+        if path.endswith(".py"):
+            return "python"
+        elif path.endswith(".js") or path.endswith(".ts"):
+            return "javascript"
+        elif path.endswith(".java"):
+            return "java"
+    
+    # 检查代码内容
+    content = files[0].get("content", "")
+    if "def " in content or "import " in content:
+        return "python"
+    elif "function " in content or "const " in content or "let " in content:
+        return "javascript"
+    elif "public class " in content or "public void " in content:
+        return "java"
+    
+    return "python"
+
+
+def _generate_mock_tests(language: str, code_result: dict) -> dict:
+    """生成 Mock 测试用例"""
+    if language == "javascript":
+        return _mock_jest_tests()
+    elif language == "java":
+        return _mock_junit_tests()
+    else:
+        return _mock_pytest_tests()
+
+
+def _mock_pytest_tests() -> dict:
+    """Mock pytest 测试用例"""
+    return {
+        "framework": "pytest",
+        "language": "python",
+        "test_suites": {
+            "unit": [
+                {
+                    "name": "test_addition",
+                    "description": "测试加法运算",
+                    "test_type": "unit",
+                    "input_data": {"a": 5, "b": 3},
+                    "expected_output": 8,
+                    "test_code": "def test_addition():\n    assert 5 + 3 == 8",
+                    "file_path": "test_calculator.py"
+                },
+                {
+                    "name": "test_subtraction",
+                    "description": "测试减法运算",
+                    "test_type": "unit",
+                    "input_data": {"a": 10, "b": 4},
+                    "expected_output": 6,
+                    "test_code": "def test_subtraction():\n    assert 10 - 4 == 6",
+                    "file_path": "test_calculator.py"
+                },
+                {
+                    "name": "test_multiplication",
+                    "description": "测试乘法运算",
+                    "test_type": "unit",
+                    "input_data": {"a": 7, "b": 6},
+                    "expected_output": 42,
+                    "test_code": "def test_multiplication():\n    assert 7 * 6 == 42",
+                    "file_path": "test_calculator.py"
+                },
+                {
+                    "name": "test_division",
+                    "description": "测试除法运算",
+                    "test_type": "unit",
+                    "input_data": {"a": 20, "b": 5},
+                    "expected_output": 4,
+                    "test_code": "def test_division():\n    assert 20 / 5 == 4",
+                    "file_path": "test_calculator.py"
+                }
+            ],
+            "integration": [
+                {
+                    "name": "test_sequence_operations",
+                    "description": "测试连续运算",
+                    "test_type": "integration",
+                    "input_data": {},
+                    "expected_output": "正确处理连续运算",
+                    "test_code": "def test_sequence_operations():\n    # 测试连续运算\n    pass",
+                    "file_path": "test_calculator_integration.py"
+                }
+            ],
+            "e2e": [
+                {
+                    "name": "test_user_scenario",
+                    "description": "测试用户场景",
+                    "test_type": "e2e",
+                    "input_data": {},
+                    "expected_output": "端到端流程正常",
+                    "test_code": "def test_user_scenario():\n    # 端到端测试\n    pass",
+                    "file_path": "test_calculator_e2e.py"
+                }
+            ]
+        },
+        "coverage_estimate": {
+            "unit": 0.85,
+            "integration": 0.60,
+            "e2e": 0.40,
+            "overall": 0.62
+        },
+        "setup_instructions": "安装: pip install pytest\n运行: pytest tests/ -v"
+    }
+
+
+def _mock_jest_tests() -> dict:
+    """Mock Jest 测试用例"""
+    return {
+        "framework": "jest",
+        "language": "javascript",
+        "test_suites": {
+            "unit": [
+                {
+                    "name": "test addition",
+                    "description": "测试加法运算",
+                    "test_type": "unit",
+                    "input_data": {"a": 5, "b": 3},
+                    "expected_output": 8,
+                    "test_code": "test('addition', () => { expect(5 + 3).toBe(8); });",
+                    "file_path": "calculator.test.js"
+                }
+            ],
+            "integration": [],
+            "e2e": []
+        },
+        "coverage_estimate": {
+            "unit": 0.80,
+            "integration": 0.50,
+            "e2e": 0.30,
+            "overall": 0.53
+        },
+        "setup_instructions": "安装: npm install --save-dev jest\n运行: npm test"
+    }
+
+
+def _mock_junit_tests() -> dict:
+    """Mock JUnit 测试用例"""
+    return {
+        "framework": "junit",
+        "language": "java",
+        "test_suites": {
+            "unit": [
+                {
+                    "name": "testAddition",
+                    "description": "测试加法运算",
+                    "test_type": "unit",
+                    "input_data": {"a": 5, "b": 3},
+                    "expected_output": 8,
+                    "test_code": "@Test\npublic void testAddition() { assertEquals(8, 5 + 3); }",
+                    "file_path": "CalculatorTest.java"
+                }
+            ],
+            "integration": [],
+            "e2e": []
+        },
+        "coverage_estimate": {
+            "unit": 0.75,
+            "integration": 0.45,
+            "e2e": 0.25,
+            "overall": 0.48
+        },
+        "setup_instructions": "运行: mvn test"
+    }
+
+
+def _save_test_files(test_cases: dict):
+    """保存测试文件"""
+    test_suites = test_cases.get("test_suites", {})
+    
+    # 按文件分组测试
+    file_tests = {}
+    for test_type, tests in test_suites.items():
+        for test in tests:
+            file_path = test.get("file_path", f"test_{test_type}.py")
+            if file_path not in file_tests:
+                file_tests[file_path] = []
+            file_tests[file_path].append(test)
+    
+    # 保存每个测试文件
+    for file_path, tests in file_tests.items():
+        filepath = OUTPUT_DIR / "tests" / file_path
+        filepath.parent.mkdir(parents=True, exist_ok=True)
+        
+        # 组合测试代码
+        content = "\n\n".join([t.get("test_code", "") for t in tests])
+        
+        # 添加文件头（根据框架）
+        framework = test_cases.get("framework", "pytest")
+        if framework == "pytest":
+            header = '"""测试文件"""\nimport pytest\n\n'
+        elif framework == "jest":
+            header = "// 测试文件\n"
+        elif framework == "junit":
+            header = "import org.junit.jupiter.api.Test;\n\n"
+        else:
+            header = ""
+        
+        full_content = header + content
+        filepath.write_text(full_content, encoding="utf-8")
+        print(f"✅ 测试文件已保存: {filepath}")
+
+
+def _get_setup_instructions(framework: str) -> str:
+    """获取测试框架的安装和运行说明"""
+    instructions = {
+        "pytest": "安装: pip install pytest\n运行: pytest tests/ -v",
+        "jest": "安装: npm install --save-dev jest\n运行: npm test",
+        "junit": "运行: mvn test"
+    }
+    return instructions.get(framework, "请参考框架文档")
+
+
+# ============================================================
 # 主流程
 # ============================================================
 
@@ -796,6 +1193,9 @@ def run_workflow(user_input: str, project_type: str = "calculator"):
         # Step 5: 代码生成
         code = code_generation_agent(design, prd)
         
+        # Step 6: 测试生成
+        test = test_generation_agent(design, code)
+        
         # 完成
         print("\n" + "🎉"*30)
         print("AI Native 工作流执行完成!")
@@ -833,7 +1233,8 @@ def run_workflow(user_input: str, project_type: str = "calculator"):
             "prd": prd,
             "validation": validation,
             "design": design,
-            "code": code
+            "code": code,
+            "test": test
         }
         
     except Exception as e:
@@ -894,6 +1295,15 @@ def run_workflow_with_agents(user_input: str, project_type: str = "calculator") 
             print(f"⚠️ 创建执行记录失败: {e}")
             CURRENT_EXECUTION_ID = None
     
+    # 记录审计日志 - 工作流开始
+    if AUDIT_AVAILABLE:
+        log_workflow_start(
+            project_id=CURRENT_PROJECT_ID,
+            workflow_id=CURRENT_EXECUTION_ID or CURRENT_PROJECT_ID,
+            requirement=user_input,
+            project_type=project_type
+        )
+    
     # 发送工作流开始通知
     if notification_manager:
         try:
@@ -911,7 +1321,7 @@ def run_workflow_with_agents(user_input: str, project_type: str = "calculator") 
     
     # 获取项目配置
     project_context = None
-    enabled_agents = ["requirement", "prd_generation", "prd_validation", "design_generation", "code_generation"]
+    enabled_agents = ["requirement", "prd_generation", "prd_validation", "design_generation", "code_generation", "test_generation"]
     
     if PROJECT_CONFIG_AVAILABLE and project_config_loader:
         try:
@@ -954,7 +1364,7 @@ def run_workflow_with_agents(user_input: str, project_type: str = "calculator") 
         # 先收集需要评分的产物
         artifacts_to_score = [
             (name, content) for name, content in result["artifacts"].items()
-            if name in ["requirement", "prd", "design", "code"]
+            if name in ["requirement", "prd", "design", "code", "test"]
         ]
         
         # 然后进行评分
@@ -1014,6 +1424,19 @@ def run_workflow_with_agents(user_input: str, project_type: str = "calculator") 
             print(f"\n✅ 执行记录已更新: {CURRENT_EXECUTION_ID}")
         except Exception as e:
             print(f"⚠️ 更新执行记录失败: {e}")
+    
+    # 记录审计日志 - 工作流完成
+    if AUDIT_AVAILABLE:
+        artifact_names = list(result["artifacts"].keys())
+        log_workflow_complete(
+            project_id=CURRENT_PROJECT_ID,
+            workflow_id=CURRENT_EXECUTION_ID or workflow_id,
+            artifacts=artifact_names,
+            metrics={
+                "total_agents": len(result["results"]),
+                "successful_agents": sum(1 for r in result["results"].values() if r["success"])
+            }
+        )
     
     # 发送工作流完成通知
     if notification_manager:

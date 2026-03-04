@@ -514,6 +514,580 @@ class CodeGenerationAgent(BaseAgent):
         )
 
 
+@registry.register
+class TestGenerationAgent(BaseAgent):
+    """测试用例生成 Agent"""
+    
+    name = "test_generation"
+    description = "根据代码产物生成测试用例"
+    agent_type = AgentType.GENERATOR
+    input_artifacts = ["design", "code"]
+    output_artifact = "test"
+    
+    # 支持的测试类型
+    TEST_TYPES = {
+        "unit": "单元测试 - 测试单个函数或类方法",
+        "integration": "集成测试 - 测试多个模块之间的交互",
+        "e2e": "端到端测试 - 测试完整的用户场景"
+    }
+    
+    # 支持的测试框架
+    TEST_FRAMEWORKS = {
+        "python": {
+            "name": "pytest",
+            "description": "Python 测试框架",
+            "file_extension": ".py",
+            "import_statement": "import pytest",
+            "test_function_prefix": "test_"
+        },
+        "javascript": {
+            "name": "jest",
+            "description": "JavaScript 测试框架",
+            "file_extension": ".test.js",
+            "import_statement": "const { test, expect } = require('@jest/globals');",
+            "test_function_prefix": "test('"
+        },
+        "java": {
+            "name": "junit",
+            "description": "Java 测试框架 (JUnit 5)",
+            "file_extension": "Test.java",
+            "import_statement": "import org.junit.jupiter.api.Test;",
+            "test_function_prefix": "@Test"
+        }
+    }
+    
+    def execute(self, context: AgentContext) -> AgentResult:
+        """
+        执行测试生成
+        
+        从上下文中获取 design 和 code 产物，生成测试用例
+        """
+        design = context.get_artifact("design")
+        code = context.get_artifact("code")
+        
+        # 检测代码语言（简单启发式）
+        language = self._detect_language(code)
+        framework = self.TEST_FRAMEWORKS.get(language, self.TEST_FRAMEWORKS["python"])
+        
+        if self.llm_client:
+            # 使用 LLM 生成测试
+            system_prompt = self._build_system_prompt(framework)
+            prompt = self._build_prompt(design, code, framework)
+            
+            try:
+                response = self.llm_client(prompt, system_prompt)
+                test_cases = self._parse_response(response, framework)
+            except Exception as e:
+                test_cases = self._generate_mock_tests(code, framework)
+                test_cases["error"] = str(e)
+        else:
+            # Mock 测试用例
+            test_cases = self._generate_mock_tests(code, framework)
+        
+        # 生成测试质量报告
+        quality_report = self._generate_quality_report(test_cases)
+        
+        return AgentResult(
+            success=True,
+            output=test_cases,
+            score=quality_report["score"],
+            metadata={
+                "framework": framework["name"],
+                "test_types": list(self.TEST_TYPES.keys()),
+                "language": language,
+                "quality_report": quality_report
+            }
+        )
+    
+    def _detect_language(self, code: Any) -> str:
+        """检测代码语言"""
+        if isinstance(code, dict):
+            files = code.get("files", [])
+            if not files:
+                return "python"
+            
+            # 检查文件扩展名
+            for file in files:
+                path = file.get("path", "")
+                if path.endswith(".py"):
+                    return "python"
+                elif path.endswith(".js") or path.endswith(".ts"):
+                    return "javascript"
+                elif path.endswith(".java"):
+                    return "java"
+            
+            # 检查代码内容
+            content = files[0].get("content", "")
+            if "def " in content or "import " in content:
+                return "python"
+            elif "function " in content or "const " in content:
+                return "javascript"
+            elif "public class " in content or "public void " in content:
+                return "java"
+        
+        # 默认返回 Python
+        return "python"
+    
+    def _build_system_prompt(self, framework: Dict) -> str:
+        """构建系统提示"""
+        return f"""你是一个资深的测试工程师，需要为代码生成全面的测试用例。
+
+测试框架：{framework['name']} - {framework['description']}
+
+请生成以下三种类型的测试：
+1. 单元测试 (unit) - 测试单个函数或类方法
+2. 集成测试 (integration) - 测试多个模块之间的交互
+3. 端到端测试 (e2e) - 测试完整的用户场景
+
+输出 JSON 格式，包含以下字段：
+{{
+  "framework": "{framework['name']}",
+  "language": "{self._detect_language(None)}",
+  "test_suites": {{
+    "unit": [
+      {{
+        "name": "测试名称",
+        "description": "测试描述",
+        "test_type": "unit",
+        "input_data": {{}},
+        "expected_output": {{}},
+        "test_code": "测试代码",
+        "file_path": "test_xxx{framework['file_extension']}"
+      }}
+    ],
+    "integration": [...],
+    "e2e": [...]
+  }},
+  "coverage_estimate": {{
+    "unit": 0.0,
+    "integration": 0.0,
+    "e2e": 0.0,
+    "overall": 0.0
+  }},
+  "setup_instructions": "如何运行测试"
+}}"""
+    
+    def _build_prompt(self, design: Any, code: Any, framework: Dict) -> str:
+        """构建用户提示"""
+        # 处理 code
+        if isinstance(code, dict):
+            code_info = json.dumps(code, ensure_ascii=False, indent=2)[:2000]
+        else:
+            code_info = str(code)[:2000]
+        
+        # 处理 design
+        if isinstance(design, dict):
+            design_info = json.dumps(design, ensure_ascii=False, indent=2)[:1000]
+        else:
+            design_info = str(design)[:1000]
+        
+        return f"""请根据以下代码和设计生成测试用例：
+
+## 技术设计
+{design_info}
+
+## 代码实现
+{code_info}
+
+请生成完整的测试用例，包括：
+1. 单元测试 - 覆盖所有主要函数/方法
+2. 集成测试 - 测试模块间交互
+3. 端到端测试 - 测试用户场景
+
+使用 {framework['name']} 框架语法。"""
+    
+    def _parse_response(self, response: str, framework: Dict) -> Dict:
+        """解析 LLM 响应"""
+        try:
+            # 尝试提取 JSON
+            if "```json" in response:
+                json_str = response.split("```json")[1].split("```")[0].strip()
+            elif "```" in response:
+                json_str = response.split("```")[1].split("```")[0].strip()
+            else:
+                json_str = response.strip()
+            
+            test_cases = json.loads(json_str)
+            
+            # 确保必要字段存在
+            if "framework" not in test_cases:
+                test_cases["framework"] = framework["name"]
+            if "test_suites" not in test_cases:
+                test_cases["test_suites"] = {
+                    "unit": [],
+                    "integration": [],
+                    "e2e": []
+                }
+            if "coverage_estimate" not in test_cases:
+                test_cases["coverage_estimate"] = {
+                    "unit": 0.5,
+                    "integration": 0.3,
+                    "e2e": 0.2,
+                    "overall": 0.35
+                }
+            if "setup_instructions" not in test_cases:
+                test_cases["setup_instructions"] = f"运行: pytest tests/"
+            
+            return test_cases
+            
+        except Exception as e:
+            print(f"⚠️ 解析测试响应失败: {e}")
+            return self._generate_mock_tests(None, framework)
+    
+    def _generate_mock_tests(self, code: Any, framework: Dict) -> Dict:
+        """生成 Mock 测试用例"""
+        framework_name = framework["name"]
+        
+        if framework_name == "pytest":
+            return self._mock_pytest_tests()
+        elif framework_name == "jest":
+            return self._mock_jest_tests()
+        elif framework_name == "junit":
+            return self._mock_junit_tests()
+        else:
+            return self._mock_pytest_tests()
+    
+    def _mock_pytest_tests(self) -> Dict:
+        """Mock pytest 测试用例"""
+        return {
+            "framework": "pytest",
+            "language": "python",
+            "test_suites": {
+                "unit": [
+                    {
+                        "name": "test_addition",
+                        "description": "测试加法运算",
+                        "test_type": "unit",
+                        "input_data": {"a": 5, "b": 3},
+                        "expected_output": 8,
+                        "test_code": """def test_addition():
+    '''测试加法运算'''
+    calculator = Calculator()
+    result = calculator.add(5, 3)
+    assert result == 8""",
+                        "file_path": "test_calculator_unit.py"
+                    },
+                    {
+                        "name": "test_subtraction",
+                        "description": "测试减法运算",
+                        "test_type": "unit",
+                        "input_data": {"a": 10, "b": 4},
+                        "expected_output": 6,
+                        "test_code": """def test_subtraction():
+    '''测试减法运算'''
+    calculator = Calculator()
+    result = calculator.subtract(10, 4)
+    assert result == 6""",
+                        "file_path": "test_calculator_unit.py"
+                    },
+                    {
+                        "name": "test_multiplication",
+                        "description": "测试乘法运算",
+                        "test_type": "unit",
+                        "input_data": {"a": 7, "b": 6},
+                        "expected_output": 42,
+                        "test_code": """def test_multiplication():
+    '''测试乘法运算'''
+    calculator = Calculator()
+    result = calculator.multiply(7, 6)
+    assert result == 42""",
+                        "file_path": "test_calculator_unit.py"
+                    },
+                    {
+                        "name": "test_division",
+                        "description": "测试除法运算",
+                        "test_type": "unit",
+                        "input_data": {"a": 20, "b": 5},
+                        "expected_output": 4,
+                        "test_code": """def test_division():
+    '''测试除法运算'''
+    calculator = Calculator()
+    result = calculator.divide(20, 5)
+    assert result == 4""",
+                        "file_path": "test_calculator_unit.py"
+                    },
+                    {
+                        "name": "test_division_by_zero",
+                        "description": "测试除零异常",
+                        "test_type": "unit",
+                        "input_data": {"a": 10, "b": 0},
+                        "expected_output": "ZeroDivisionError",
+                        "test_code": """import pytest
+
+def test_division_by_zero():
+    '''测试除零异常'''
+    calculator = Calculator()
+    with pytest.raises(ZeroDivisionError):
+        calculator.divide(10, 0)""",
+                        "file_path": "test_calculator_unit.py"
+                    }
+                ],
+                "integration": [
+                    {
+                        "name": "test_calculator_sequence",
+                        "description": "测试连续运算",
+                        "test_type": "integration",
+                        "input_data": {"operations": ["add", "multiply", "subtract"]},
+                        "expected_output": "正确处理连续运算",
+                        "test_code": """def test_calculator_sequence():
+    '''测试连续运算'''
+    calculator = Calculator()
+    calculator.set_value(10)
+    calculator.add(5)  # 15
+    calculator.multiply(2)  # 30
+    calculator.subtract(10)  # 20
+    assert calculator.get_result() == 20""",
+                        "file_path": "test_calculator_integration.py"
+                    }
+                ],
+                "e2e": [
+                    {
+                        "name": "test_user_scenario_basic",
+                        "description": "测试用户基本使用场景",
+                        "test_type": "e2e",
+                        "input_data": {"scenario": "用户输入 5 + 3 = 8"},
+                        "expected_output": "正确显示结果",
+                        "test_code": """def test_user_scenario_basic():
+    '''测试用户基本使用场景'''
+    # 模拟用户操作
+    # 1. 打开计算器
+    # 2. 输入数字
+    # 3. 执行运算
+    # 4. 验证结果
+    pass""",
+                        "file_path": "test_calculator_e2e.py"
+                    }
+                ]
+            },
+            "coverage_estimate": {
+                "unit": 0.85,
+                "integration": 0.60,
+                "e2e": 0.40,
+                "overall": 0.62
+            },
+            "setup_instructions": "安装: pip install pytest\\n运行: pytest tests/ -v"
+        }
+    
+    def _mock_jest_tests(self) -> Dict:
+        """Mock Jest 测试用例"""
+        return {
+            "framework": "jest",
+            "language": "javascript",
+            "test_suites": {
+                "unit": [
+                    {
+                        "name": "test addition",
+                        "description": "测试加法运算",
+                        "test_type": "unit",
+                        "input_data": {"a": 5, "b": 3},
+                        "expected_output": 8,
+                        "test_code": """test('test addition', () => {
+  const calculator = new Calculator();
+  expect(calculator.add(5, 3)).toBe(8);
+});""",
+                        "file_path": "calculator.test.js"
+                    },
+                    {
+                        "name": "test subtraction",
+                        "description": "测试减法运算",
+                        "test_type": "unit",
+                        "input_data": {"a": 10, "b": 4},
+                        "expected_output": 6,
+                        "test_code": """test('test subtraction', () => {
+  const calculator = new Calculator();
+  expect(calculator.subtract(10, 4)).toBe(6);
+});""",
+                        "file_path": "calculator.test.js"
+                    }
+                ],
+                "integration": [
+                    {
+                        "name": "test calculator sequence",
+                        "description": "测试连续运算",
+                        "test_type": "integration",
+                        "input_data": {"operations": ["add", "multiply"]},
+                        "expected_output": "正确处理连续运算",
+                        "test_code": """test('test calculator sequence', () => {
+  const calculator = new Calculator();
+  calculator.setValue(10);
+  calculator.add(5);
+  calculator.multiply(2);
+  expect(calculator.getResult()).toBe(30);
+});""",
+                        "file_path": "calculator.test.js"
+                    }
+                ],
+                "e2e": [
+                    {
+                        "name": "test user scenario",
+                        "description": "测试用户场景",
+                        "test_type": "e2e",
+                        "input_data": {"scenario": "用户完整操作流程"},
+                        "expected_output": "端到端流程正常",
+                        "test_code": """describe('E2E Tests', () => {
+  test('user can perform calculation', async () => {
+    // E2E test implementation
+  });
+});""",
+                        "file_path": "calculator.e2e.test.js"
+                    }
+                ]
+            },
+            "coverage_estimate": {
+                "unit": 0.80,
+                "integration": 0.50,
+                "e2e": 0.30,
+                "overall": 0.53
+            },
+            "setup_instructions": "安装: npm install --save-dev jest\\n运行: npm test"
+        }
+    
+    def _mock_junit_tests(self) -> Dict:
+        """Mock JUnit 测试用例"""
+        return {
+            "framework": "junit",
+            "language": "java",
+            "test_suites": {
+                "unit": [
+                    {
+                        "name": "testAddition",
+                        "description": "测试加法运算",
+                        "test_type": "unit",
+                        "input_data": {"a": 5, "b": 3},
+                        "expected_output": 8,
+                        "test_code": """@Test
+public void testAddition() {
+    Calculator calculator = new Calculator();
+    assertEquals(8, calculator.add(5, 3));
+}""",
+                        "file_path": "CalculatorTest.java"
+                    },
+                    {
+                        "name": "testSubtraction",
+                        "description": "测试减法运算",
+                        "test_type": "unit",
+                        "input_data": {"a": 10, "b": 4},
+                        "expected_output": 6,
+                        "test_code": """@Test
+public void testSubtraction() {
+    Calculator calculator = new Calculator();
+    assertEquals(6, calculator.subtract(10, 4));
+}""",
+                        "file_path": "CalculatorTest.java"
+                    }
+                ],
+                "integration": [
+                    {
+                        "name": "testCalculatorSequence",
+                        "description": "测试连续运算",
+                        "test_type": "integration",
+                        "input_data": {"operations": ["add", "multiply"]},
+                        "expected_output": "正确处理连续运算",
+                        "test_code": """@Test
+public void testCalculatorSequence() {
+    Calculator calculator = new Calculator();
+    calculator.setValue(10);
+    calculator.add(5);
+    calculator.multiply(2);
+    assertEquals(30, calculator.getResult());
+}""",
+                        "file_path": "CalculatorIntegrationTest.java"
+                    }
+                ],
+                "e2e": [
+                    {
+                        "name": "testUserScenario",
+                        "description": "测试用户场景",
+                        "test_type": "e2e",
+                        "input_data": {"scenario": "用户完整操作流程"},
+                        "expected_output": "端到端流程正常",
+                        "test_code": """@Test
+public void testUserScenario() {
+    // E2E test implementation using Selenium or similar
+}""",
+                        "file_path": "CalculatorE2ETest.java"
+                    }
+                ]
+            },
+            "coverage_estimate": {
+                "unit": 0.75,
+                "integration": 0.45,
+                "e2e": 0.25,
+                "overall": 0.48
+            },
+            "setup_instructions": "运行: mvn test"
+        }
+    
+    def _generate_quality_report(self, test_cases: Dict) -> Dict:
+        """生成测试质量报告"""
+        test_suites = test_cases.get("test_suites", {})
+        coverage = test_cases.get("coverage_estimate", {})
+        
+        # 计算测试数量
+        unit_count = len(test_suites.get("unit", []))
+        integration_count = len(test_suites.get("integration", []))
+        e2e_count = len(test_suites.get("e2e", []))
+        total_count = unit_count + integration_count + e2e_count
+        
+        # 计算覆盖率分数
+        unit_coverage = coverage.get("unit", 0.0)
+        integration_coverage = coverage.get("integration", 0.0)
+        e2e_coverage = coverage.get("e2e", 0.0)
+        overall_coverage = coverage.get("overall", 0.0)
+        
+        # 综合评分（考虑测试数量和覆盖率）
+        score = (
+            overall_coverage * 0.6 +  # 覆盖率权重 60%
+            min(total_count / 10, 1.0) * 0.3 +  # 测试数量权重 30%
+            (1.0 if unit_count > 0 and integration_count > 0 and e2e_count > 0 else 0.5) * 0.1  # 类型完整性权重 10%
+        )
+        
+        return {
+            "score": score,
+            "total_tests": total_count,
+            "test_distribution": {
+                "unit": unit_count,
+                "integration": integration_count,
+                "e2e": e2e_count
+            },
+            "coverage": {
+                "unit": unit_coverage,
+                "integration": integration_coverage,
+                "e2e": e2e_coverage,
+                "overall": overall_coverage
+            },
+            "recommendations": self._generate_recommendations(test_cases)
+        }
+    
+    def _generate_recommendations(self, test_cases: Dict) -> List[str]:
+        """生成测试改进建议"""
+        recommendations = []
+        
+        test_suites = test_cases.get("test_suites", {})
+        coverage = test_cases.get("coverage_estimate", {})
+        
+        # 检查单元测试
+        if len(test_suites.get("unit", [])) < 3:
+            recommendations.append("建议增加更多单元测试，至少覆盖所有核心函数")
+        
+        # 检查集成测试
+        if len(test_suites.get("integration", [])) < 1:
+            recommendations.append("建议添加集成测试，验证模块间交互")
+        
+        # 检查端到端测试
+        if len(test_suites.get("e2e", [])) < 1:
+            recommendations.append("建议添加端到端测试，验证用户场景")
+        
+        # 检查覆盖率
+        if coverage.get("overall", 0) < 0.5:
+            recommendations.append("测试覆盖率较低，建议提高至 50% 以上")
+        
+        if coverage.get("unit", 0) < 0.7:
+            recommendations.append("单元测试覆盖率建议达到 70% 以上")
+        
+        return recommendations
+
+
 # ============================================================
 # 导出
 # ============================================================
