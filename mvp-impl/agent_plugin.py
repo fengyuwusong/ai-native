@@ -1174,6 +1174,7 @@ class TestExecutionAgent(BaseAgent):
             # 构建测试结果
             test_result = {
                 "framework": framework_name,
+                "language": test_data.get("language", "unknown"),
                 "test_path": test_path,
                 "total_tests": result.get("total_tests", 0),
                 "passed": result.get("passed", 0),
