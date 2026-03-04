@@ -2065,6 +2065,7 @@
         function showMainPage() {
             document.getElementById('main-page').classList.remove('hidden');
             document.getElementById('config-page').classList.remove('active');
+            document.getElementById('audit-page').style.display = 'none';
             document.getElementById('demo-hint').style.display = 'block';
             
             // 更新按钮状态
@@ -2075,6 +2076,7 @@
         function showConfigPage() {
             document.getElementById('main-page').classList.add('hidden');
             document.getElementById('config-page').classList.add('active');
+            document.getElementById('audit-page').style.display = 'none';
             document.getElementById('demo-hint').style.display = 'none';
             
             // 更新按钮状态
@@ -2083,6 +2085,374 @@
             
             // 加载配置
             loadLLMConfig();
+        }
+        
+        function showAuditPage() {
+            document.getElementById('main-page').classList.add('hidden');
+            document.getElementById('config-page').classList.remove('active');
+            document.getElementById('audit-page').style.display = 'block';
+            document.getElementById('demo-hint').style.display = 'none';
+            
+            // 更新按钮状态
+            document.querySelectorAll('.header-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById('audit-btn')?.classList.add('active');
+            
+            // 加载审计数据
+            initAuditPage();
+        }
+        
+        // ============================================================
+        // 审计系统功能
+        // ============================================================
+        
+        let auditState = {
+            currentPage: 1,
+            pageSize: 20,
+            totalLogs: 0,
+            logs: []
+        };
+        
+        function initAuditPage() {
+            // 设置默认日期范围（最近 7 天）
+            const today = new Date();
+            const weekAgo = new Date(today);
+            weekAgo.setDate(weekAgo.getDate() - 7);
+            
+            document.getElementById('audit-end-date').value = today.toISOString().split('T')[0];
+            document.getElementById('audit-start-date').value = weekAgo.toISOString().split('T')[0];
+            
+            // 加载统计数据
+            loadAuditStats();
+            
+            // 加载审计日志
+            loadAuditLogs();
+            
+            // 加载人机评分对比
+            loadComparisonData();
+        }
+        
+        async function loadAuditStats() {
+            try {
+                const response = await fetch('/api/audit/stats');
+                const data = await response.json();
+                
+                if (data.success) {
+                    const stats = data.stats;
+                    document.getElementById('total-executions').textContent = stats.by_action_type?.workflow_start || 0;
+                    document.getElementById('completed-executions').textContent = stats.by_action_type?.workflow_complete || 0;
+                    
+                    // 加载质量评分统计
+                    const dbStatsResponse = await fetch('/api/db/statistics');
+                    const dbStats = await dbStatsResponse.json();
+                    
+                    if (dbStats.success) {
+                        document.getElementById('avg-ai-score').textContent = (dbStats.statistics?.avg_quality_score || 0).toFixed(1);
+                    }
+                    
+                    // 平均人工评分需要从对比数据获取
+                    const comparisonResponse = await fetch('/api/audit/comparison');
+                    const comparisonData = await comparisonResponse.json();
+                    
+                    if (comparisonData.success && comparisonData.stats) {
+                        document.getElementById('avg-human-score').textContent = (comparisonData.stats.avg_human_score || 0).toFixed(1);
+                    }
+                }
+            } catch (error) {
+                console.error('加载审计统计失败:', error);
+            }
+        }
+        
+        async function loadAuditLogs(direction = null) {
+            // 处理分页
+            if (direction === 'prev' && auditState.currentPage > 1) {
+                auditState.currentPage--;
+            } else if (direction === 'next') {
+                const maxPage = Math.ceil(auditState.totalLogs / auditState.pageSize);
+                if (auditState.currentPage < maxPage) {
+                    auditState.currentPage++;
+                }
+            }
+            
+            const startDate = document.getElementById('audit-start-date').value;
+            const endDate = document.getElementById('audit-end-date').value;
+            const projectId = document.getElementById('audit-project-id').value;
+            const actionType = document.getElementById('audit-action-type').value;
+            
+            const params = new URLSearchParams({
+                start_time: startDate ? `${startDate}T00:00:00` : '',
+                end_time: endDate ? `${endDate}T23:59:59` : '',
+                project_id: projectId || '',
+                action_type: actionType || '',
+                limit: auditState.pageSize,
+                offset: (auditState.currentPage - 1) * auditState.pageSize
+            });
+            
+            // 移除空参数
+            for (const [key, value] of params.entries()) {
+                if (!value) params.delete(key);
+            }
+            
+            try {
+                const response = await fetch(`/api/audit/logs?${params}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    auditState.logs = data.logs;
+                    auditState.totalLogs = data.total || data.logs.length;
+                    
+                    renderAuditLogs(data.logs);
+                    updatePagination();
+                } else {
+                    document.getElementById('audit-log-list').innerHTML = `<div class="audit-loading">加载失败: ${data.message}</div>`;
+                }
+            } catch (error) {
+                console.error('加载审计日志失败:', error);
+                document.getElementById('audit-log-list').innerHTML = `<div class="audit-loading">加载失败: ${error.message}</div>`;
+            }
+        }
+        
+        function renderAuditLogs(logs) {
+            const container = document.getElementById('audit-log-list');
+            
+            if (!logs || logs.length === 0) {
+                container.innerHTML = '<div class="audit-loading">暂无审计日志</div>';
+                return;
+            }
+            
+            container.innerHTML = logs.map(log => `
+                <div class="audit-log-item">
+                    <div class="log-header">
+                        <span class="log-action">${formatActionType(log.action_type)}</span>
+                        <span class="log-time">${formatTime(log.created_at)}</span>
+                    </div>
+                    <div class="log-message">
+                        <span class="log-severity ${log.severity}">${log.severity.toUpperCase()}</span>
+                        ${log.message}
+                    </div>
+                    ${log.project_id ? `<div class="log-details">项目: ${log.project_id}</div>` : ''}
+                    ${log.resource_type ? `<div class="log-details">资源: ${log.resource_type} (${log.resource_id || 'N/A'})</div>` : ''}
+                    ${log.details && Object.keys(log.details).length > 0 ? `<div class="log-details"><pre>${JSON.stringify(log.details, null, 2)}</pre></div>` : ''}
+                </div>
+            `).join('');
+        }
+        
+        function formatActionType(actionType) {
+            const typeMap = {
+                'workflow_start': '🚀 工作流开始',
+                'workflow_complete': '✅ 工作流完成',
+                'workflow_fail': '❌ 工作流失败',
+                'artifact_create': '📄 产物创建',
+                'artifact_update': '✏️ 产物更新',
+                'review_complete': '👀 审核完成',
+                'llm_call': '🤖 LLM 调用',
+                'llm_success': '✅ LLM 调用成功',
+                'llm_fail': '❌ LLM 调用失败'
+            };
+            return typeMap[actionType] || actionType;
+        }
+        
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleString('zh-CN');
+        }
+        
+        function updatePagination() {
+            const maxPage = Math.ceil(auditState.totalLogs / auditState.pageSize);
+            document.getElementById('audit-page-info').textContent = `第 ${auditState.currentPage} / ${maxPage} 页`;
+        }
+        
+        function resetAuditFilters() {
+            const today = new Date();
+            const weekAgo = new Date(today);
+            weekAgo.setDate(weekAgo.getDate() - 7);
+            
+            document.getElementById('audit-end-date').value = today.toISOString().split('T')[0];
+            document.getElementById('audit-start-date').value = weekAgo.toISOString().split('T')[0];
+            document.getElementById('audit-project-id').value = '';
+            document.getElementById('audit-action-type').value = '';
+            
+            auditState.currentPage = 1;
+            loadAuditLogs();
+        }
+        
+        async function exportAuditLogs(format) {
+            const startDate = document.getElementById('audit-start-date').value;
+            const endDate = document.getElementById('audit-end-date').value;
+            const projectId = document.getElementById('audit-project-id').value;
+            const actionType = document.getElementById('audit-action-type').value;
+            
+            const params = new URLSearchParams({
+                start_time: startDate ? `${startDate}T00:00:00` : '',
+                end_time: endDate ? `${endDate}T23:59:59` : '',
+                project_id: projectId || '',
+                action_type: actionType || '',
+                format: format
+            });
+            
+            // 移除空参数
+            for (const [key, value] of params.entries()) {
+                if (!value) params.delete(key);
+            }
+            
+            try {
+                const response = await fetch(`/api/audit/export?${params}`);
+                const content = await response.text();
+                
+                // 下载文件
+                const blob = new Blob([content], { type: format === 'json' ? 'application/json' : 'text/csv' });
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `audit_export_${new Date().toISOString().split('T')[0]}.${format}`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                window.URL.revokeObjectURL(url);
+                
+                showToast(`✅ 已导出 ${format.toUpperCase()} 文件`, 'success');
+            } catch (error) {
+                console.error('导出失败:', error);
+                showToast(`❌ 导出失败: ${error.message}`, 'error');
+            }
+        }
+        
+        async function loadComparisonData() {
+            const startDate = document.getElementById('audit-start-date').value;
+            const endDate = document.getElementById('audit-end-date').value;
+            const projectId = document.getElementById('audit-project-id').value;
+            
+            const params = new URLSearchParams({
+                start_date: startDate || '',
+                end_date: endDate || '',
+                project_id: projectId || ''
+            });
+            
+            // 移除空参数
+            for (const [key, value] of params.entries()) {
+                if (!value) params.delete(key);
+            }
+            
+            try {
+                const response = await fetch(`/api/audit/comparison?${params}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    renderComparisonChart(data.comparison, data.stats);
+                    renderComparisonTable(data.comparison);
+                    renderArtifactTypeStats(data.stats.by_artifact_type);
+                } else {
+                    document.getElementById('comparison-chart').innerHTML = `<div class="chart-placeholder">加载失败: ${data.message}</div>`;
+                }
+            } catch (error) {
+                console.error('加载对比数据失败:', error);
+                document.getElementById('comparison-chart').innerHTML = `<div class="chart-placeholder">加载失败: ${error.message}</div>`;
+            }
+        }
+        
+        function renderComparisonChart(comparison, stats) {
+            // 简单的柱状图展示（使用 CSS）
+            const chartContainer = document.getElementById('comparison-chart');
+            
+            if (!comparison || comparison.length === 0) {
+                chartContainer.innerHTML = '<div class="chart-placeholder">暂无对比数据</div>';
+                return;
+            }
+            
+            const matchedData = comparison.filter(c => c.human_score !== null);
+            
+            if (matchedData.length === 0) {
+                chartContainer.innerHTML = '<div class="chart-placeholder">暂无人工审核数据（仅有 AI 评分）</div>';
+                return;
+            }
+            
+            const avgAI = stats.avg_ai_score || 0;
+            const avgHuman = stats.avg_human_score || 0;
+            const diff = stats.avg_score_diff || 0;
+            
+            chartContainer.innerHTML = `
+                <div style="display: flex; justify-content: space-around; align-items: flex-end; height: 250px; padding: 20px;">
+                    <div style="text-align: center;">
+                        <div style="background: linear-gradient(135deg, #667eea, #764ba2); width: 100px; height: ${avgAI * 2}px; border-radius: 8px; margin: 0 auto 10px;"></div>
+                        <div style="font-size: 1.5rem; font-weight: bold; color: #667eea;">${avgAI.toFixed(1)}</div>
+                        <div style="font-size: 0.9rem; color: rgba(255,255,255,0.6);">平均 AI 评分</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="background: linear-gradient(135deg, #f093fb, #f5576c); width: 100px; height: ${avgHuman * 2}px; border-radius: 8px; margin: 0 auto 10px;"></div>
+                        <div style="font-size: 1.5rem; font-weight: bold; color: #f093fb;">${avgHuman.toFixed(1)}</div>
+                        <div style="font-size: 0.9rem; color: rgba(255,255,255,0.6);">平均人工评分</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="font-size: 3rem; font-weight: bold; color: ${diff > 0 ? '#4caf50' : diff < 0 ? '#f44336' : '#667eea'};">
+                            ${diff > 0 ? '+' : ''}${diff.toFixed(1)}
+                        </div>
+                        <div style="font-size: 0.9rem; color: rgba(255,255,255,0.6);">评分差异 (AI - 人工)</div>
+                    </div>
+                </div>
+                <div style="text-align: center; padding: 15px; border-top: 1px solid rgba(255,255,255,0.1); margin-top: 20px;">
+                    <span style="color: rgba(255,255,255,0.7);">匹配记录数: </span>
+                    <span style="font-weight: bold; color: #667eea;">${matchedData.length}</span>
+                    <span style="color: rgba(255,255,255,0.7); margin-left: 20px;">审核通过率: </span>
+                    <span style="font-weight: bold; color: #4caf50;">${(stats.approval_rate || 0).toFixed(1)}%</span>
+                </div>
+            `;
+        }
+        
+        function renderComparisonTable(comparison) {
+            const tbody = document.getElementById('comparison-tbody');
+            
+            if (!comparison || comparison.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: rgba(255,255,255,0.5);">暂无数据</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = comparison.map(item => {
+                const scoreDiff = item.score_diff;
+                const diffClass = scoreDiff > 0 ? 'score-positive' : scoreDiff < 0 ? 'score-negative' : 'score-neutral';
+                const diffText = scoreDiff !== null ? (scoreDiff > 0 ? '+' : '') + scoreDiff.toFixed(1) : 'N/A';
+                
+                return `
+                    <tr>
+                        <td>${item.artifact_name || 'N/A'}</td>
+                        <td>${item.artifact_type || 'N/A'}</td>
+                        <td style="color: #667eea; font-weight: bold;">${item.ai_score.toFixed(1)}</td>
+                        <td style="color: #f093fb; font-weight: bold;">${item.human_score !== null ? item.human_score.toFixed(1) : 'N/A'}</td>
+                        <td class="${diffClass}">${diffText}</td>
+                        <td>${item.reviewer || 'N/A'}</td>
+                        <td>${item.review_completed_at ? formatTime(item.review_completed_at) : 'N/A'}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+        
+        function renderArtifactTypeStats(typeStats) {
+            const container = document.getElementById('artifact-type-stats');
+            
+            if (!typeStats || Object.keys(typeStats).length === 0) {
+                container.innerHTML = '<div class="stats-loading">暂无统计数据</div>';
+                return;
+            }
+            
+            container.innerHTML = Object.entries(typeStats).map(([type, stats]) => `
+                <div class="artifact-type-card">
+                    <h4>${type.toUpperCase()}</h4>
+                    <div class="type-stat-item">
+                        <span>产物数量</span>
+                        <span style="font-weight: bold; color: #667eea;">${stats.count}</span>
+                    </div>
+                    <div class="type-stat-item">
+                        <span>平均 AI 评分</span>
+                        <span style="font-weight: bold; color: #667eea;">${stats.avg_ai_score.toFixed(1)}</span>
+                    </div>
+                    <div class="type-stat-item">
+                        <span>平均人工评分</span>
+                        <span style="font-weight: bold; color: #f093fb;">${stats.avg_human_score.toFixed(1)}</span>
+                    </div>
+                    <div class="type-stat-item">
+                        <span>匹配审核数</span>
+                        <span style="font-weight: bold;">${stats.matched_count}</span>
+                    </div>
+                </div>
+            `).join('');
         }
         
         // 选择 Provider
