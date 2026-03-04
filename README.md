@@ -1,5 +1,7 @@
 # AI Native 工作流 MVP 项目
 
+![Version](https://img.shields.io/badge/version-1.0.0--demo-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Python](https://img.shields.io/badge/python-3.9+-blue) ![Code Style](https://img.shields.io/badge/code%20style-black-black)
+
 > 目标：跑通 AI 驱动的需求研发落地全流程自动化
 
 ## 项目愿景
