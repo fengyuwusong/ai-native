@@ -441,29 +441,173 @@ class QualityScorer:
         )
     
     def _score_test(self, content: Any, context: Dict) -> QualityReport:
-        """评估测试质量"""
+        """评估测试质量（增强版）"""
         scores = []
         
-        # 1. 完整性
-        completeness_score = 70.0
-        completeness_details = ["测试用例已生成"]
+        # 解析测试内容
+        test_suites = {}
+        coverage = {}
+        total_tests = 0
+        framework = "unknown"
+        
+        if isinstance(content, dict):
+            test_suites = content.get("test_suites", {})
+            coverage = content.get("coverage_estimate", {})
+            framework = content.get("framework", "unknown")
+            
+            # 统计测试数量
+            for suite_type in ["unit", "integration", "e2e"]:
+                tests = test_suites.get(suite_type, [])
+                total_tests += len(tests) if isinstance(tests, list) else 0
+        
+        # 1. 完整性 - 评估测试类型的完整性
+        completeness_score = 0.0
+        completeness_details = []
+        completeness_suggestions = []
+        
+        # 检查是否有单元测试（最基础）
+        unit_tests = test_suites.get("unit", [])
+        if unit_tests and len(unit_tests) > 0:
+            completeness_score += 40
+            completeness_details.append(f"✓ 包含单元测试 ({len(unit_tests)} 个)")
+        else:
+            completeness_suggestions.append("建议添加单元测试")
+        
+        # 检查是否有集成测试
+        integration_tests = test_suites.get("integration", [])
+        if integration_tests and len(integration_tests) > 0:
+            completeness_score += 30
+            completeness_details.append(f"✓ 包含集成测试 ({len(integration_tests)} 个)")
+        else:
+            completeness_suggestions.append("建议添加集成测试")
+        
+        # 检查是否有端到端测试
+        e2e_tests = test_suites.get("e2e", [])
+        if e2e_tests and len(e2e_tests) > 0:
+            completeness_score += 30
+            completeness_details.append(f"✓ 包含端到端测试 ({len(e2e_tests)} 个)")
+        else:
+            completeness_suggestions.append("建议添加端到端测试")
         
         scores.append(QualityScore(
             dimension=QualityDimension.COMPLETENESS,
             score=completeness_score,
-            details=completeness_details
+            details=completeness_details,
+            suggestions=completeness_suggestions
         ))
         
-        # 2. 正确性
-        correctness_score = 80.0
-        correctness_details = ["测试逻辑合理"]
+        # 2. 测试覆盖率 - 评估代码覆盖率
+        coverage_score = 50.0
+        coverage_details = []
+        coverage_suggestions = []
+        
+        overall_coverage = coverage.get("overall", 0)
+        if overall_coverage > 0:
+            coverage_score = overall_coverage * 100
+            coverage_details.append(f"预估覆盖率: {overall_coverage * 100:.1f}%")
+            
+            # 根据覆盖率给出建议
+            if overall_coverage < 0.3:
+                coverage_suggestions.append("测试覆盖率较低，建议提升至 30% 以上")
+            elif overall_coverage < 0.5:
+                coverage_suggestions.append("测试覆盖率适中，建议提升至 50% 以上")
+            elif overall_coverage < 0.7:
+                coverage_details.append("✓ 测试覆盖率良好")
+            else:
+                coverage_details.append("✓✓ 测试覆盖率优秀")
+        else:
+            coverage_details.append("未提供覆盖率数据")
+            coverage_suggestions.append("建议添加测试覆盖率统计")
         
         scores.append(QualityScore(
             dimension=QualityDimension.CORRECTNESS,
-            score=correctness_score,
-            details=correctness_details
+            score=min(coverage_score, 100),
+            details=coverage_details,
+            suggestions=coverage_suggestions
         ))
         
+        # 3. 测试数量 - 评估测试充分性
+        quantity_score = 0.0
+        quantity_details = []
+        quantity_suggestions = []
+        
+        if total_tests == 0:
+            quantity_suggestions.append("未生成任何测试用例")
+        elif total_tests < 3:
+            quantity_score = 40
+            quantity_details.append(f"测试数量: {total_tests} 个（较少）")
+            quantity_suggestions.append("建议增加更多测试用例")
+        elif total_tests < 5:
+            quantity_score = 60
+            quantity_details.append(f"测试数量: {total_tests} 个（适中）")
+        elif total_tests < 10:
+            quantity_score = 80
+            quantity_details.append(f"✓ 测试数量: {total_tests} 个（充足）")
+        else:
+            quantity_score = 100
+            quantity_details.append(f"✓✓ 测试数量: {total_tests} 个（优秀）")
+        
+        if total_tests > 0:
+            quantity_details.append(f"测试框架: {framework}")
+        
+        scores.append(QualityScore(
+            dimension=QualityDimension.BEST_PRACTICES,
+            score=quantity_score,
+            details=quantity_details,
+            suggestions=quantity_suggestions
+        ))
+        
+        # 4. 测试质量 - 评估测试代码质量
+        quality_score = 75.0
+        quality_details = []
+        quality_suggestions = []
+        
+        # 检查测试命名
+        has_good_naming = False
+        for suite_type in ["unit", "integration", "e2e"]:
+            tests = test_suites.get(suite_type, [])
+            for test in (tests if isinstance(tests, list) else []):
+                if isinstance(test, dict):
+                    name = test.get("name", "")
+                    if name and (name.startswith("test_") or "test" in name.lower()):
+                        has_good_naming = True
+                        break
+            if has_good_naming:
+                break
+        
+        if has_good_naming:
+            quality_score += 10
+            quality_details.append("✓ 测试命名规范")
+        else:
+            quality_suggestions.append("建议使用规范的测试命名（如 test_xxx）")
+        
+        # 检查是否有断言
+        has_assertions = False
+        for suite_type in ["unit", "integration", "e2e"]:
+            tests = test_suites.get(suite_type, [])
+            for test in (tests if isinstance(tests, list) else []):
+                if isinstance(test, dict):
+                    test_code = test.get("test_code", "")
+                    if test_code and ("assert" in test_code or "expect" in test_code):
+                        has_assertions = True
+                        break
+            if has_assertions:
+                break
+        
+        if has_assertions:
+            quality_score += 15
+            quality_details.append("✓ 包含测试断言")
+        else:
+            quality_suggestions.append("建议在测试中添加明确的断言")
+        
+        scores.append(QualityScore(
+            dimension=QualityDimension.MAINTAINABILITY,
+            score=min(quality_score, 100),
+            details=quality_details,
+            suggestions=quality_suggestions
+        ))
+        
+        # 计算总分
         overall = sum(s.score for s in scores) / len(scores)
         
         return QualityReport(

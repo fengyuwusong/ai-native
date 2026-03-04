@@ -2340,6 +2340,219 @@ async def cleanup_old_audit_logs(days: int = 90):
     except Exception as e:
         return {"success": False, "message": str(e)}
 
+
+@app.get("/api/audit/comparison")
+async def get_audit_comparison(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    project_id: Optional[str] = None
+):
+    """
+    获取人机评分对比数据
+    用于审计系统分析 AI 评分与人工审核的差异
+    """
+    if not DATABASE_AVAILABLE or not AUDIT_AVAILABLE:
+        return {
+            "success": False,
+            "message": "数据库或审计系统模块未安装"
+        }
+    
+    try:
+        # 默认统计最近 30 天
+        if not start_date:
+            from datetime import timedelta
+            start_date = (datetime.now() - timedelta(days=30)).strftime('%Y-%m-%d')
+        if not end_date:
+            end_date = datetime.now().strftime('%Y-%m-%d')
+        
+        # 获取质量评分（AI 评分）
+        ai_scores = []
+        if db_manager:
+            # 查询 quality_scores 表
+            conn = db_manager._get_connection()
+            cursor = conn.cursor()
+            
+            query = """
+            SELECT 
+                qs.artifact_version_id,
+                qs.overall_score,
+                qs.dimensions,
+                qs.created_at,
+                av.artifact_id,
+                a.name as artifact_name,
+                a.type as artifact_type,
+                a.project_id
+            FROM quality_scores qs
+            JOIN artifact_versions av ON qs.artifact_version_id = av.id
+            JOIN artifacts a ON av.artifact_id = a.id
+            WHERE DATE(qs.created_at) >= ? AND DATE(qs.created_at) <= ?
+            """
+            params = [start_date, end_date]
+            
+            if project_id:
+                query += " AND a.project_id = ?"
+                params.append(project_id)
+            
+            query += " ORDER BY qs.created_at DESC"
+            
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            
+            for row in rows:
+                ai_scores.append({
+                    "artifact_id": row["artifact_id"],
+                    "artifact_name": row["artifact_name"],
+                    "artifact_type": row["artifact_type"],
+                    "project_id": row["project_id"],
+                    "ai_score": row["overall_score"],
+                    "dimensions": json.loads(row["dimensions"]) if row["dimensions"] else {},
+                    "created_at": row["created_at"]
+                })
+        
+        # 获取人工审核记录
+        human_reviews = []
+        if REVIEW_AVAILABLE:
+            from review import get_review_manager
+            review_manager = get_review_manager()
+            
+            all_reviews = review_manager.get_all_reviews(limit=1000)
+            
+            for review in all_reviews:
+                if review.review_completed_at:
+                    review_date = review.review_completed_at[:10]
+                    if start_date <= review_date <= end_date:
+                        if not project_id or review.metadata.get("project_id") == project_id:
+                            human_reviews.append({
+                                "review_id": review.id,
+                                "artifact_id": review.artifact_id,
+                                "artifact_name": review.artifact_name,
+                                "artifact_type": review.artifact_type,
+                                "decision": review.decision.value if review.decision else None,
+                                "status": review.status.value,
+                                "reviewer": review.reviewer,
+                                "comments_count": len(review.comments),
+                                "completed_at": review.review_completed_at
+                            })
+        
+        # 合并数据，匹配 AI 评分和人工审核
+        comparison_data = []
+        
+        # 创建 artifact_id 到审核记录的映射
+        review_map = {}
+        for review in human_reviews:
+            artifact_id = review["artifact_id"]
+            if artifact_id not in review_map:
+                review_map[artifact_id] = []
+            review_map[artifact_id].append(review)
+        
+        # 匹配 AI 评分和人工审核
+        matched_count = 0
+        for ai_score in ai_scores:
+            artifact_id = ai_score["artifact_id"]
+            matched_reviews = review_map.get(artifact_id, [])
+            
+            if matched_reviews:
+                # 有匹配的人工审核
+                for review in matched_reviews:
+                    # 将 decision 转换为分数（approve=100, request_changes=70, reject=40）
+                    decision_scores = {
+                        "approve": 100,
+                        "request_changes": 70,
+                        "reject": 40
+                    }
+                    human_score = decision_scores.get(review["decision"], 50)
+                    
+                    comparison_data.append({
+                        "artifact_id": artifact_id,
+                        "artifact_name": ai_score["artifact_name"],
+                        "artifact_type": ai_score["artifact_type"],
+                        "project_id": ai_score["project_id"],
+                        "ai_score": ai_score["ai_score"],
+                        "human_score": human_score,
+                        "human_decision": review["decision"],
+                        "score_diff": ai_score["ai_score"] - human_score,
+                        "dimensions": ai_score["dimensions"],
+                        "reviewer": review["reviewer"],
+                        "comments_count": review["comments_count"],
+                        "ai_created_at": ai_score["created_at"],
+                        "review_completed_at": review["completed_at"]
+                    })
+                    matched_count += 1
+            else:
+                # 仅有 AI 评分，无人工审核
+                comparison_data.append({
+                    "artifact_id": artifact_id,
+                    "artifact_name": ai_score["artifact_name"],
+                    "artifact_type": ai_score["artifact_type"],
+                    "project_id": ai_score["project_id"],
+                    "ai_score": ai_score["ai_score"],
+                    "human_score": None,
+                    "human_decision": None,
+                    "score_diff": None,
+                    "dimensions": ai_score["dimensions"],
+                    "reviewer": None,
+                    "comments_count": 0,
+                    "ai_created_at": ai_score["created_at"],
+                    "review_completed_at": None
+                })
+        
+        # 计算统计数据
+        stats = {
+            "total_ai_scores": len(ai_scores),
+            "total_human_reviews": len(human_reviews),
+            "matched_count": matched_count,
+            "avg_ai_score": sum(s["ai_score"] for s in ai_scores) / len(ai_scores) if ai_scores else 0,
+            "avg_human_score": sum(d["human_score"] for d in comparison_data if d["human_score"]) / matched_count if matched_count else 0,
+            "avg_score_diff": sum(d["score_diff"] for d in comparison_data if d["score_diff"] is not None) / matched_count if matched_count else 0,
+            "approval_rate": len([r for r in human_reviews if r["decision"] == "approve"]) / len(human_reviews) * 100 if human_reviews else 0,
+            "by_artifact_type": {}
+        }
+        
+        # 按产物类型统计
+        for item in comparison_data:
+            artifact_type = item["artifact_type"]
+            if artifact_type not in stats["by_artifact_type"]:
+                stats["by_artifact_type"][artifact_type] = {
+                    "count": 0,
+                    "avg_ai_score": 0,
+                    "avg_human_score": 0,
+                    "matched_count": 0
+                }
+            
+            stats["by_artifact_type"][artifact_type]["count"] += 1
+            stats["by_artifact_type"][artifact_type]["avg_ai_score"] += item["ai_score"]
+            
+            if item["human_score"]:
+                stats["by_artifact_type"][artifact_type]["avg_human_score"] += item["human_score"]
+                stats["by_artifact_type"][artifact_type]["matched_count"] += 1
+        
+        # 计算平均值
+        for artifact_type in stats["by_artifact_type"]:
+            type_data = stats["by_artifact_type"][artifact_type]
+            count = type_data["count"]
+            matched = type_data["matched_count"]
+            
+            type_data["avg_ai_score"] = type_data["avg_ai_score"] / count if count > 0 else 0
+            type_data["avg_human_score"] = type_data["avg_human_score"] / matched if matched > 0 else 0
+        
+        return {
+            "success": True,
+            "comparison": comparison_data,
+            "stats": stats,
+            "period": {
+                "start_date": start_date,
+                "end_date": end_date
+            }
+        }
+    
+    except Exception as e:
+        import traceback
+        return {
+            "success": False,
+            "message": str(e),
+            "traceback": traceback.format_exc()
+        }
+
 # ============================================================
 # 测试执行 Agent API
 # ============================================================
