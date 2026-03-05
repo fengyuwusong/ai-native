@@ -1444,90 +1444,106 @@
             padding: 40px;
             color: rgba(255,255,255,0.5);
         }
-        /* 标准详情展开样式 */
-        .standard-item {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 12px;
-            padding: 16px;
-            margin-bottom: 12px;
-            transition: all 0.3s;
-            cursor: pointer;
+        /* 标准详情模态框样式 */
+        .standard-detail-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+            animation: fadeIn 0.3s ease-out;
+            backdrop-filter: blur(5px);
         }
         
-        .standard-item:hover {
-            background: rgba(255, 255, 255, 0.08);
-            border-color: rgba(102, 126, 234, 0.3);
+        .standard-detail-modal {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            border: 1px solid rgba(102, 126, 234, 0.3);
+            border-radius: 20px;
+            width: 90%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+            animation: popupSlideIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 40px rgba(102, 126, 234, 0.2);
         }
         
-        .standard-header {
+        .modal-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             display: flex;
             justify-content: space-between;
             align-items: center;
+            position: sticky;
+            top: 0;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            z-index: 1;
         }
         
-        .expand-btn {
-            background: rgba(102, 126, 234, 0.2);
-            border: 1px solid rgba(102, 126, 234, 0.3);
-            border-radius: 6px;
-            padding: 6px 12px;
-            color: rgba(255, 255, 255, 0.8);
-            cursor: pointer;
-            font-size: 0.85rem;
-            transition: all 0.2s;
+        .modal-header h2 {
+            font-size: 1.3rem;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
         }
         
-        .expand-btn:hover {
-            background: rgba(102, 126, 234, 0.3);
-            color: #fff;
-        }
-        
-        .standard-detail {
-            margin-top: 16px;
-            padding-top: 16px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        .modal-body {
+            padding: 24px;
         }
         
         .detail-section {
-            margin-bottom: 16px;
+            margin-bottom: 24px;
         }
         
         .detail-section h4 {
-            font-size: 0.95rem;
-            color: rgba(255, 255, 255, 0.8);
-            margin-bottom: 8px;
+            font-size: 1rem;
+            color: rgba(255, 255, 255, 0.9);
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
         }
         
         .field-item {
-            margin-bottom: 6px;
-            font-size: 0.85rem;
-            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 8px;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 6px;
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.8);
         }
         
         .field-item strong {
-            color: rgba(255, 255, 255, 0.9);
+            color: rgba(102, 126, 234, 0.9);
+            font-weight: 600;
         }
         
         .detail-section ul {
-            margin-left: 20px;
-            font-size: 0.85rem;
-            line-height: 1.6;
+            margin-left: 0;
+            list-style: none;
         }
         
         .detail-section li {
-            margin-bottom: 4px;
-            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 8px;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 6px;
+            border-left: 3px solid rgba(102, 126, 234, 0.5);
+            font-size: 0.9rem;
+            line-height: 1.5;
         }
         
-        @keyframes slideDown {
-            from {
-                opacity: 0;
-                transform: translateY(-10px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
+        .example-code {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 16px;
+            font-size: 0.85rem;
+            overflow-x: auto;
+            color: rgba(255, 255, 255, 0.8);
         }
         
         /* 阶段详情按钮样式 */
@@ -3035,65 +3051,77 @@
         function renderStandards() {
             const container = document.getElementById('standards-list');
             container.innerHTML = Object.entries(STANDARDS).map(([key, std]) => `
-                <div class="standard-item" id="standard-${key}">
-                    <div class="standard-header" onclick="toggleStandardDetail('${key}')">
-                        <div>
-                            <h3>${std.icon} ${std.name}</h3>
-                            <p style="font-size: 0.85rem; color: rgba(255,255,255,0.6); margin-top: 4px;">${std.description || ''}</p>
-                        </div>
-                        <button class="expand-btn" id="expand-btn-${key}">▼ 详情</button>
-                    </div>
+                <div class="standard-item" onclick="showStandardDetail('${key}')">
+                    <h3>${std.icon} ${std.name}</h3>
+                    <p style="font-size: 0.85rem; color: rgba(255,255,255,0.6); margin-top: 4px;">${std.description || '点击查看详情'}</p>
                     <ul class="standard-checklist">
                         ${std.checklist.slice(0, 3).map(c => `<li>${c}</li>`).join('')}
                     </ul>
-                    <div class="standard-detail" id="detail-${key}" style="display: none;">
-                        <div class="detail-section">
-                            <h4>📋 字段说明</h4>
-                            ${std.fieldDescriptions ? Object.entries(std.fieldDescriptions).map(([field, desc]) => `
-                                <div class="field-item">
-                                    <strong>${field}:</strong> ${desc}
-                                </div>
-                            `).join('') : ''}
-                        </div>
-                        ${std.bestPractices ? `
-                        <div class="detail-section">
-                            <h4>✅ 最佳实践</h4>
-                            <ul>
-                                ${std.bestPractices.map(p => `<li>${p}</li>`).join('')}
-                            </ul>
-                        </div>
-                        ` : ''}
-                        ${std.commonIssues ? `
-                        <div class="detail-section">
-                            <h4>⚠️ 常见问题</h4>
-                            <ul>
-                                ${std.commonIssues.map(i => `<li>${i}</li>`).join('')}
-                            </ul>
-                        </div>
-                        ` : ''}
-                        ${std.example ? `
-                        <div class="detail-section">
-                            <h4>📝 示例</h4>
-                            <pre style="background: rgba(0,0,0,0.3); padding: 12px; border-radius: 8px; font-size: 0.85rem; overflow-x: auto;">${JSON.stringify(std.example, null, 2)}</pre>
-                        </div>
-                        ` : ''}
-                    </div>
                 </div>
             `).join('');
         }
 
-        // 展开/收起标准详情
-        function toggleStandardDetail(key) {
-            const detail = document.getElementById(`detail-${key}`);
-            const btn = document.getElementById(`expand-btn-${key}`);
+        // 显示产物标准详情模态框
+        function showStandardDetail(key) {
+            const std = STANDARDS[key];
             
-            if (detail.style.display === 'none') {
-                detail.style.display = 'block';
-                btn.textContent = '▲ 收起';
-                detail.style.animation = 'slideDown 0.3s ease-out';
-            } else {
-                detail.style.display = 'none';
-                btn.textContent = '▼ 详情';
+            const modalHTML = `
+                <div class="standard-detail-overlay" id="standard-detail-overlay" onclick="closeStandardDetail(event)">
+                    <div class="standard-detail-modal" onclick="event.stopPropagation()">
+                        <div class="modal-header">
+                            <h2>${std.icon} ${std.name}</h2>
+                            <button class="modal-close" onclick="closeStandardDetail()">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="detail-section">
+                                <h4>📋 字段说明</h4>
+                                ${std.fieldDescriptions ? Object.entries(std.fieldDescriptions).map(([field, desc]) => `
+                                    <div class="field-item">
+                                        <strong>${field}:</strong> ${desc}
+                                    </div>
+                                `).join('') : '<p>暂无字段说明</p>'}
+                            </div>
+                            
+                            ${std.bestPractices ? `
+                            <div class="detail-section">
+                                <h4>✅ 最佳实践</h4>
+                                <ul>
+                                    ${std.bestPractices.map(p => `<li>${p}</li>`).join('')}
+                                </ul>
+                            </div>
+                            ` : ''}
+                            
+                            ${std.commonIssues ? `
+                            <div class="detail-section">
+                                <h4>⚠️ 常见问题</h4>
+                                <ul>
+                                    ${std.commonIssues.map(i => `<li>${i}</li>`).join('')}
+                                </ul>
+                            </div>
+                            ` : ''}
+                            
+                            ${std.example ? `
+                            <div class="detail-section">
+                                <h4>📝 示例</h4>
+                                <pre class="example-code">${JSON.stringify(std.example, null, 2)}</pre>
+                            </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', modalHTML);
+            document.body.style.overflow = 'hidden';
+        }
+
+        // 关闭产物标准详情模态框
+        function closeStandardDetail(event) {
+            if (event && event.target !== event.currentTarget) return;
+            const overlay = document.getElementById('standard-detail-overlay');
+            if (overlay) {
+                overlay.remove();
+                document.body.style.overflow = '';
             }
         }
 
@@ -3299,7 +3327,7 @@
                     break;
                     
                 case 'agent_progress':
-                    handleAgentProgress(data.stage, data.progress, data.message);
+                    handleAgentProgress(data.stage, data.progress, data.message, data.output, data.agent);
                     break;
                     
                 case 'agent_finished':
@@ -3333,7 +3361,7 @@
             }
         }
         
-        function handleAgentProgress(stage, progress, message) {
+        function handleAgentProgress(stage, progress, message, output, agent) {
             const el = document.getElementById(`stage-${stage}`);
             if (el) {
                 el.querySelector('.bar').style.strokeDashoffset = 138 - (138 * progress / 100);
@@ -3344,8 +3372,8 @@
                 const progressInfo = document.getElementById(`progress-info-${stage}`);
                 const agentOutput = document.getElementById(`agent-output-${stage}`);
                 if (progressInfo && agentOutput) {
-                    progressInfo.innerHTML = `⏳ 处理中... ${progress}%`;
-                    agentOutput.innerHTML = `<pre>${message || 'Agent 正在执行...'}</pre>`;
+                    progressInfo.innerHTML = `⏳ 处理中... ${progress}% - ${message}`;
+                    agentOutput.innerHTML = `<pre>${output || message || 'Agent 正在执行...'}</pre>`;
                 }
             }
         }

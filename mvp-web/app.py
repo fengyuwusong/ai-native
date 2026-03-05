@@ -680,16 +680,28 @@ class WorkflowEngine:
                     })
                     
                     try:
-                        for progress in [25, 50, 75, 100]:
-                            agent.progress = progress
-                            agent.message = f"处理中... {progress}%"
+                        # 模拟更详细的 agent 执行过程
+                        steps = [
+                            {"progress": 25, "message": f"正在分析{name}需求...", "output": "提取关键信息..."},
+                            {"progress": 50, "message": f"正在生成{name}...", "output": "调用 LLM 生成内容..."},
+                            {"progress": 75, "message": f"正在验证{name}...", "output": "检查产物完整性..."},
+                            {"progress": 100, "message": f"{name}生成完成", "output": ""}
+                        ]
+                        
+                        for step in steps:
+                            agent.progress = step["progress"]
+                            agent.message = step["message"]
+                            agent.output = step["output"]
+                            
                             await self.broadcast({
                                 "type": "agent_progress",
                                 "stage": stage.value,
-                                "progress": progress,
-                                "message": agent.message
+                                "progress": step["progress"],
+                                "message": step["message"],
+                                "output": step["output"],
+                                "agent": asdict(agent)
                             })
-                            await asyncio.sleep(0.3)
+                            await asyncio.sleep(0.5)  # 增加延迟，让前端有时间显示
                         
                         result = await call_llm(stage, context)
                         
@@ -740,16 +752,25 @@ class WorkflowEngine:
                         })
                         
                         # 模拟进度（因为实际 workflow 已经完成）
-                        for progress in [50, 100]:
-                            agent.progress = progress
-                            agent.message = f"处理中... {progress}%"
+                        steps = [
+                            {"progress": 50, "message": f"正在执行{name}...", "output": f"Agent: {name} 正在处理..."},
+                            {"progress": 100, "message": f"{name}执行完成", "output": ""}
+                        ]
+                        
+                        for step in steps:
+                            agent.progress = step["progress"]
+                            agent.message = step["message"]
+                            agent.output = step["output"]
+                            
                             await self.broadcast({
                                 "type": "agent_progress",
                                 "stage": stage_key,
-                                "progress": progress,
-                                "message": agent.message
+                                "progress": step["progress"],
+                                "message": step["message"],
+                                "output": step["output"],
+                                "agent": asdict(agent)
                             })
-                            await asyncio.sleep(0.2)
+                            await asyncio.sleep(0.3)
                         
                         # 保存产物
                         artifact_content = artifacts[stage_key]
