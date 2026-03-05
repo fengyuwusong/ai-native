@@ -3359,5 +3359,6 @@ app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 if __name__ == "__main__":
     import uvicorn
-    # 对外展示版本运行在 40399 端口
-    uvicorn.run(app, host="0.0.0.0", port=40399)
+    # 支持环境变量配置端口，默认 40399
+    port = int(os.getenv("APP_PORT", "40399"))
+    uvicorn.run(app, host="0.0.0.0", port=port)
