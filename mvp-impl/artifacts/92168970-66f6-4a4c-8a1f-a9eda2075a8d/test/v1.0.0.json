@@ -1,0 +1,117 @@
+[
+  {
+    "test_case_id": "TC1",
+    "test_case_name": "Verify HTML structure of index.html",
+    "test_case_description": "Check if the basic HTML structure is present and valid.",
+    "input": {
+      "file_name": "index.html"
+    },
+    "expected_output": {
+      "doctype": "<!DOCTYPE html>",
+      "html": "html",
+      "head": "head",
+      "title": "Web Calculator",
+      "body": "body",
+      "div_calculator": "div#calculator",
+      "input_display": "input#display",
+      "script": "script[src=\"calculator.js\"]"
+    },
+    "pre_conditions": "None",
+    "steps": [
+      "Open the index.html file",
+      "Validate the presence of doctype declaration",
+      "Validate the presence of html tag",
+      "Validate the presence of head tag with title Web Calculator",
+      "Validate the presence of body tag",
+      "Validate the presence of div with id calculator",
+      "Validate the presence of input with id display",
+      "Validate the presence of script tag linking to calculator.js"
+    ],
+    "expected_result": "All elements and attributes should match the expected output"
+  },
+  {
+    "test_case_id": "TC2",
+    "test_case_name": "Verify CSS rules in styles.css",
+    "test_case_description": "Check if the CSS rules are applied correctly to the elements.",
+    "input": {
+      "file_name": "styles.css"
+    },
+    "expected_output": {
+      "body_font_family": "Arial, sans-serif",
+      "body_display": "flex",
+      "body_justify_content": "center",
+      "body_align_items": "center",
+      "body_height": "100vh",
+      "body_margin": "0",
+      "calculator_border": "1px solid #ccc",
+      "calculator_padding": "10px",
+      "calculator_display": "grid",
+      "calculator_grid_template_columns": "repeat(4, 1fr)",
+      "calculator_gap": "10px",
+      "button_width": "100%",
+      "button_padding": "10px",
+      "button_font_size": "16px",
+      "button_cursor": "pointer",
+      "display_grid_column": "1 / -1",
+      "display_padding": "10px",
+      "display_margin_bottom": "10px",
+      "display_text_align": "right",
+      "display_font_size": "20px",
+      "display_border": "1px solid #ccc"
+    },
+    "pre_conditions": "None",
+    "steps": [
+      "Open the styles.css file",
+      "Validate the CSS rules for body element",
+      "Validate the CSS rules for #calculator element",
+      "Validate the CSS rules for button elements",
+      "Validate the CSS rules for #display element"
+    ],
+    "expected_result": "All CSS rules should be applied correctly to the elements"
+  },
+  {
+    "test_case_id": "TC3",
+    "test_case_name": "Verify JavaScript functionality in calculator.js",
+    "test_case_description": "Check if the JavaScript functions are working as expected.",
+    "input": {
+      "file_name": "calculator.js"
+    },
+    "expected_output": {
+      "clearDisplay": "C button should clear the display",
+      "appendNumber": "Number buttons should append the corresponding number to the display",
+      "setOperation": "Operation buttons should set the corresponding operation",
+      "calculate": "Equal button should calculate the result"
+    },
+    "pre_conditions": "None",
+    "steps": [
+      "Open the calculator.js file",
+      "Test clearDisplay function with C button",
+      "Test appendNumber function with number buttons",
+      "Test setOperation function with operation buttons",
+      "Test calculate function with equal button"
+    ],
+    "expected_result": "All JavaScript functions should perform the expected actions"
+  },
+  {
+    "test_case_id": "TC4",
+    "test_case_name": "Verify the calculator's ability to perform arithmetic operations",
+    "test_case_description": "Check if the calculator can perform basic arithmetic operations correctly.",
+    "input": {
+      "file_name": "index.html"
+    },
+    "expected_output": {
+      "addition": "1 + 2 = 3",
+      "subtraction": "5 - 3 = 2",
+      "multiplication": "4 * 2 = 8",
+      "division": "10 / 2 = 5"
+    },
+    "pre_conditions": "None",
+    "steps": [
+      "Open the index.html file in a browser",
+      "Enter the numbers and operations in the calculator",
+      "Click the equal button",
+      "Verify the result displayed on the calculator"
+    ],
+    "expected_result": "The calculator should display the correct result for all arithmetic operations"
+  }
+]

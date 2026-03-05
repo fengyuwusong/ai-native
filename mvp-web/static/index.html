@@ -1532,6 +1532,21 @@
                             <h4>🟣 Anthropic</h4>
                             <p>Claude 3.5 · 安全可靠</p>
                         </div>
+                        <!-- Gemini -->
+                        <div class="provider-card" data-provider="gemini" onclick="selectProvider('gemini')">
+                            <h4>🟡 Gemini</h4>
+                            <p>Google · 多模态长上下文</p>
+                        </div>
+                        <!-- Azure -->
+                        <div class="provider-card" data-provider="azure" onclick="selectProvider('azure')">
+                            <h4>🔵 Azure</h4>
+                            <p>企业级 OpenAI</p>
+                        </div>
+                        <!-- Ollama -->
+                        <div class="provider-card" data-provider="ollama" onclick="selectProvider('ollama')">
+                            <h4>🟤 Ollama</h4>
+                            <p>本地模型 · 隐私保护</p>
+                        </div>
                         <!-- Mock -->
                         <div class="provider-card" data-provider="mock" onclick="selectProvider('mock')">
                             <h4>⚪ Mock</h4>
@@ -2043,6 +2058,30 @@
                 modelEnv: 'ANTHROPIC_MODEL',
                 baseUrlEnv: 'ANTHROPIC_BASE_URL'
             },
+            gemini: {
+                name: 'Gemini',
+                models: ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-pro'],
+                defaultBaseUrl: 'https://generativelanguage.googleapis.com',
+                apiKeyEnv: 'GEMINI_API_KEY',
+                modelEnv: 'GEMINI_MODEL',
+                baseUrlEnv: 'GEMINI_BASE_URL'
+            },
+            azure: {
+                name: 'Azure OpenAI',
+                models: ['gpt-4o', 'gpt-4-turbo'],
+                defaultBaseUrl: 'https://your-resource.openai.azure.com/',
+                apiKeyEnv: 'AZURE_OPENAI_API_KEY',
+                modelEnv: 'AZURE_OPENAI_DEPLOYMENT',
+                baseUrlEnv: 'AZURE_OPENAI_ENDPOINT'
+            },
+            ollama: {
+                name: 'Ollama',
+                models: ['llama2', 'mistral', 'qwen2', 'codellama', 'phi3'],
+                defaultBaseUrl: 'http://localhost:11434',
+                apiKeyEnv: '',
+                modelEnv: 'OLLAMA_MODEL',
+                baseUrlEnv: 'OLLAMA_BASE_URL'
+            },
             mock: {
                 name: 'Mock',
                 models: ['mock-default'],
@@ -2063,10 +2102,15 @@
         
         // 页面切换
         function showMainPage() {
-            document.getElementById('main-page').classList.remove('hidden');
-            document.getElementById('config-page').classList.remove('active');
-            document.getElementById('audit-page').style.display = 'none';
-            document.getElementById('demo-hint').style.display = 'block';
+            const mainPage = document.getElementById('main-page');
+            const configPage = document.getElementById('config-page');
+            const auditPage = document.getElementById('audit-page');
+            const demoHint = document.getElementById('demo-hint');
+            
+            if (mainPage) mainPage.classList.remove('hidden');
+            if (configPage) configPage.classList.remove('active');
+            if (auditPage) auditPage.style.display = 'none';
+            if (demoHint) demoHint.style.display = 'block';
             
             // 更新按钮状态
             document.querySelectorAll('.header-btn').forEach(btn => btn.classList.remove('active'));
@@ -2074,10 +2118,15 @@
         }
         
         function showConfigPage() {
-            document.getElementById('main-page').classList.add('hidden');
-            document.getElementById('config-page').classList.add('active');
-            document.getElementById('audit-page').style.display = 'none';
-            document.getElementById('demo-hint').style.display = 'none';
+            const mainPage = document.getElementById('main-page');
+            const configPage = document.getElementById('config-page');
+            const auditPage = document.getElementById('audit-page');
+            const demoHint = document.getElementById('demo-hint');
+            
+            if (mainPage) mainPage.classList.add('hidden');
+            if (configPage) configPage.classList.add('active');
+            if (auditPage) auditPage.style.display = 'none';
+            if (demoHint) demoHint.style.display = 'none';
             
             // 更新按钮状态
             document.querySelectorAll('.header-btn').forEach(btn => btn.classList.remove('active'));
@@ -2088,10 +2137,15 @@
         }
         
         function showAuditPage() {
-            document.getElementById('main-page').classList.add('hidden');
-            document.getElementById('config-page').classList.remove('active');
-            document.getElementById('audit-page').style.display = 'block';
-            document.getElementById('demo-hint').style.display = 'none';
+            const mainPage = document.getElementById('main-page');
+            const configPage = document.getElementById('config-page');
+            const auditPage = document.getElementById('audit-page');
+            const demoHint = document.getElementById('demo-hint');
+            
+            if (mainPage) mainPage.classList.add('hidden');
+            if (configPage) configPage.classList.remove('active');
+            if (auditPage) auditPage.style.display = 'block';
+            if (demoHint) demoHint.style.display = 'none';
             
             // 更新按钮状态
             document.querySelectorAll('.header-btn').forEach(btn => btn.classList.remove('active'));
@@ -2457,6 +2511,12 @@
         
         // 选择 Provider
         function selectProvider(provider) {
+            // Validate provider exists in config
+            if (!PROVIDER_CONFIG[provider]) {
+                console.warn(`Unknown provider: ${provider}, defaulting to glm`);
+                provider = 'glm';
+            }
+            
             currentProvider = provider;
             llmConfig.provider = provider;
             
@@ -2464,24 +2524,34 @@
             document.querySelectorAll('.provider-card').forEach(card => {
                 card.classList.remove('selected');
             });
-            document.querySelector(`.provider-card[data-provider="${provider}"]`).classList.add('selected');
+            
+            const providerCard = document.querySelector(`.provider-card[data-provider="${provider}"]`);
+            if (providerCard) {
+                providerCard.classList.add('selected');
+            } else {
+                console.warn(`Provider card not found: ${provider}`);
+            }
             
             // 更新模型列表
             updateModelList(provider);
             
             // 显示/隐藏配置区域
             const configSection = document.getElementById('api-config-section');
-            if (provider === 'mock') {
-                configSection.style.opacity = '0.5';
-                configSection.style.pointerEvents = 'none';
-            } else {
-                configSection.style.opacity = '1';
-                configSection.style.pointerEvents = 'auto';
+            if (configSection) {
+                if (provider === 'mock') {
+                    configSection.style.opacity = '0.5';
+                    configSection.style.pointerEvents = 'none';
+                } else {
+                    configSection.style.opacity = '1';
+                    configSection.style.pointerEvents = 'auto';
+                }
             }
             
             // 更新 Base URL
             const baseUrlInput = document.getElementById('base-url');
-            baseUrlInput.placeholder = PROVIDER_CONFIG[provider].defaultBaseUrl || '无默认值';
+            if (baseUrlInput && PROVIDER_CONFIG[provider]) {
+                baseUrlInput.placeholder = PROVIDER_CONFIG[provider].defaultBaseUrl || '无默认值';
+            }
         }
         
         // 更新模型列表
@@ -2674,7 +2744,7 @@
         // ============================================================
         // 工作流执行
         // ============================================================
-        async function startWorkflow() {
+                async function startWorkflow() {
             if (isRunning) return;
             
             const input = document.getElementById('requirement-input').value.trim();
@@ -2699,18 +2769,280 @@
                 el.classList.remove('has-content');
             });
             
-            // 按顺序执行各阶段
-            const stages = Object.keys(STANDARDS);
-            for (const stage of stages) {
-                await runStage(stage);
+            // 使用 WebSocket 连接后端
+            await runWorkflowWithBackend(input);
+        }
+
+        // ============================================================
+        // 后端集成
+        // ============================================================
+        let ws = null;
+        
+        async function runWorkflowWithBackend(userInput) {
+            try {
+                // 建立 WebSocket 连接
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const wsUrl = `${protocol}//${window.location.host}/ws`;
+                
+                ws = new WebSocket(wsUrl);
+                
+                // 处理 WebSocket 消息
+                ws.onmessage = (event) => {
+                    const data = JSON.parse(event.data);
+                    handleWebSocketMessage(data);
+                };
+                
+                ws.onerror = (error) => {
+                    console.error('WebSocket 错误:', error);
+                    alert('WebSocket 连接错误，请检查后端服务');
+                    isRunning = false;
+                    document.getElementById('start-btn').disabled = false;
+                };
+                
+                ws.onclose = () => {
+                    console.log('WebSocket 连接已关闭');
+                };
+                
+                // 等待 WebSocket 连接建立
+                await new Promise((resolve) => {
+                    ws.onopen = resolve;
+                });
+                
+                // 调用后端 API 启动 workflow
+                const projectType = getSelectedProjectType();
+                const response = await fetch('/api/workflow/start', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        requirement: userInput,
+                        project_type: projectType
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('启动 workflow 失败');
+                }
+                
+                const result = await response.json();
+                console.log('Workflow 已启动:', result);
+                
+                // 更新 workflow info
+                document.getElementById('workflow-info').textContent = 
+                    `Workflow ID: ${result.workflow_id} | Provider: ${result.llm_provider}`;
+                
+            } catch (error) {
+                console.error('启动 workflow 失败:', error);
+                alert('启动 workflow 失败: ' + error.message);
+                isRunning = false;
+                document.getElementById('start-btn').disabled = false;
+                updateStatus('failed', '❌ 执行失败');
+                
+                if (ws) {
+                    ws.close();
+                }
+            }
+        }
+        
+        function handleWebSocketMessage(data) {
+            console.log('收到 WebSocket 消息:', data);
+            
+            switch (data.type) {
+                case 'workflow_started':
+                    console.log('Workflow 已开始');
+                    break;
+                    
+                case 'agent_started':
+                    handleAgentStarted(data.stage, data.agent);
+                    break;
+                    
+                case 'agent_progress':
+                    handleAgentProgress(data.stage, data.progress, data.message);
+                    break;
+                    
+                case 'agent_finished':
+                    handleAgentFinished(data.stage, data.agent, data.artifact);
+                    break;
+                    
+                case 'workflow_finished':
+                    handleWorkflowFinished(data.workflow);
+                    break;
+                    
+                case 'workflow_failed':
+                    handleWorkflowFailed(data.workflow, data.error);
+                    break;
+                    
+                default:
+                    console.log('未知消息类型:', data.type);
+            }
+        }
+        
+        function handleAgentStarted(stage, agent) {
+            const el = document.getElementById(`stage-${stage}`);
+            if (el) {
+                el.className = 'flow-stage running';
+                el.querySelector('.flow-status').textContent = '正在执行...';
+            }
+        }
+        
+        function handleAgentProgress(stage, progress, message) {
+            const el = document.getElementById(`stage-${stage}`);
+            if (el) {
+                el.querySelector('.bar').style.strokeDashoffset = 138 - (138 * progress / 100);
+                el.querySelector('.flow-progress-text').textContent = `${progress}%`;
+                el.querySelector('.flow-status').textContent = message || `处理中 ${progress}%`;
+            }
+        }
+        
+        // 添加一个全局变量来跟踪审核完成
+        let agentCompletionPromises = {};
+        
+        function handleAgentFinished(stage, agent, artifact) {
+            const el = document.getElementById(`stage-${stage}`);
+            if (el) {
+                // 标准化 artifact 数据格式
+                const normalizedArtifact = normalizeArtifact(stage, artifact);
+                
+                // 保存产物
+                artifacts[stage] = normalizedArtifact;
+                
+                // 标记为成功
+                el.className = 'flow-stage success';
+                el.querySelector('.flow-status').textContent = '✅ 完成';
+                el.querySelector('.bar').style.strokeDashoffset = 0;
+                
+                // 更新标签页
+                document.getElementById(`tab-${stage}`).classList.add('has-content');
+                
+                // 如果当前选中的是这个阶段，更新显示
+                if (currentStage === stage) {
+                    showArtifact(stage);
+                }
+                
+                // 自动弹出产物展示弹窗
+                setTimeout(() => {
+                    showProductPopup(stage);
+                }, 300);
+            }
+        }
+        
+        // 标准化 artifact 数据格式
+        function normalizeArtifact(stage, artifact) {
+            if (!artifact) return {};
+            
+            // 如果已经是标准格式，直接返回
+            if (stage === 'code' && artifact.files && Array.isArray(artifact.files)) {
+                return artifact;
             }
             
-            // 完成
+            // 如果是字符串，尝试解析
+            if (typeof artifact === 'string') {
+                try {
+                    artifact = JSON.parse(artifact);
+                } catch (e) {
+                    // 不是 JSON，作为纯文本处理
+                    return { content: artifact };
+                }
+            }
+            
+            // 根据 stage 转换格式
+            switch(stage) {
+                case 'requirement':
+                    return {
+                        title: artifact.title || artifact.name || '需求标题',
+                        description: artifact.description || artifact.content || '',
+                        user_story: artifact.user_story || '',
+                        acceptance_criteria: artifact.acceptance_criteria || [],
+                        priority: artifact.priority || 'medium'
+                    };
+                    
+                case 'prd':
+                    if (artifact.content) {
+                        return { content: artifact.content };
+                    }
+                    // 如果是对象，转换为 Markdown
+                    let md = '';
+                    if (artifact.title) md += `# ${artifact.title}\n\n`;
+                    if (artifact.description) md += `${artifact.description}\n\n`;
+                    if (artifact.sections) {
+                        Object.entries(artifact.sections).forEach(([key, value]) => {
+                            md += `## ${key}\n${value}\n\n`;
+                        });
+                    }
+                    return { content: md || JSON.stringify(artifact, null, 2) };
+                    
+                case 'design':
+                    if (artifact.content) {
+                        return { content: artifact.content };
+                    }
+                    let designMd = '';
+                    if (artifact.title) designMd += `# ${artifact.title}\n\n`;
+                    if (artifact.architecture) designMd += `## 架构设计\n${artifact.architecture}\n\n`;
+                    if (artifact.database) designMd += `## 数据库设计\n${artifact.database}\n\n`;
+                    if (artifact.api) designMd += `## API 设计\n${artifact.api}\n\n`;
+                    return { content: designMd || JSON.stringify(artifact, null, 2) };
+                    
+                case 'code':
+                    if (artifact.files) return artifact;
+                    // 尝试从不同格式提取代码文件
+                    if (artifact.content) {
+                        return {
+                            files: [{ path: 'main.py', content: artifact.content }],
+                            dependencies: artifact.dependencies || [],
+                            instructions: artifact.instructions || '运行 main.py'
+                        };
+                    }
+                    return artifact;
+                    
+                case 'test':
+                    if (artifact.test_cases) return artifact;
+                    return {
+                        test_cases: artifact.cases || artifact.tests || [],
+                        results: artifact.results || { passed: 0, total: 0 },
+                        coverage: artifact.coverage || '0%'
+                    };
+                    
+                default:
+                    return artifact;
+            }
+        }
+        
+        function handleWorkflowFinished(workflow) {
+            console.log('Workflow 已完成');
             isRunning = false;
             document.getElementById('start-btn').disabled = false;
             updateStatus('completed', '✅ 执行完成');
             document.getElementById('workflow-info').textContent = 
                 `产物数量: ${Object.keys(artifacts).length}`;
+            
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+        
+        function handleWorkflowFailed(workflow, error) {
+            console.error('Workflow 失败:', error);
+            isRunning = false;
+            document.getElementById('start-btn').disabled = false;
+            updateStatus('failed', `❌ 执行失败: ${error}`);
+            alert('Workflow 执行失败: ' + error);
+            
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+        
+        function getSelectedProjectType() {
+            // 从页面中获取选中的项目类型
+            // 可以从 UI 元素中读取，或者使用默认值
+            const selector = document.getElementById('project-type-selector');
+            if (selector) {
+                return selector.value || 'calculator';
+            }
+            return 'calculator';
         }
 
         async function runStage(stage) {
@@ -2807,6 +3139,24 @@
             }
         }
 
+        function renderGenericContent(content, title = "内容") {
+            // 渲染通用内容（Markdown 或纯文本）
+            if (typeof content === 'string') {
+                // 简单的 Markdown 转换
+                let html = content
+                    .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+                    .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+                    .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+                    .replace(/\*\*(.*?)\*\*/gim, '<strong>$1</strong>')
+                    .replace(/\*(.*?)\*/gim, '<em>$1</em>')
+                    .replace(/```(\w+)?\n([\s\S]*?)```/gim, '<div class="code-block"><pre><code>$2</code></pre></div>')
+                    .replace(/`([^`]+)`/gim, '<code>$1</code>')
+                    .replace(/\n/gim, '<br>');
+                return `<div class="generic-content">${html}</div>`;
+            }
+            return '<pre>' + JSON.stringify(content, null, 2) + '</pre>';
+        }
+        
         function formatArtifact(stage, artifact) {
             if (stage === 'code') {
                 return `

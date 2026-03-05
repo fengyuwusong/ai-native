@@ -307,6 +307,52 @@ def _call_llm_impl(prompt: str, system_prompt: str = "") -> str:
         )
         return response.choices[0].message.content
     
+    elif LLM_PROVIDER == "glm":
+        # GLM (智谱AI) 支持 - 使用 OpenAI 兼容 API
+        import requests
+        
+        api_key = os.getenv("GLM_API_KEY")
+        if not api_key:
+            raise ValueError("GLM_API_KEY 环境变量未设置")
+        
+        base_url = os.getenv("GLM_BASE_URL", "https://open.bigmodel.cn/api/paas/v4")
+        model = os.getenv("GLM_MODEL", "glm-4-flash")
+        
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        }
+        
+        data = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt} if system_prompt else {"role": "user", "content": prompt},
+                {"role": "user", "content": prompt}
+            ],
+            "max_tokens": 4096
+        }
+        
+        # Remove system prompt from messages if it's empty
+        if not system_prompt:
+            data["messages"] = [{"role": "user", "content": prompt}]
+        
+        try:
+            response = requests.post(
+                f"{base_url}/chat/completions",
+                headers=headers,
+                json=data,
+                timeout=60
+            )
+            
+            if response.status_code != 200:
+                raise ValueError(f"GLM API 调用失败: {response.status_code} - {response.text}")
+            
+            result = response.json()
+            return result.get("choices", [{}])[0].get("message", {}).get("content", "")
+            
+        except requests.exceptions.RequestException as e:
+            raise ValueError(f"GLM API 请求失败: {str(e)}")
+    
     elif LLM_PROVIDER == "azure":
         # Azure OpenAI 支持
         from openai import AzureOpenAI
@@ -398,7 +444,7 @@ def _call_llm_impl(prompt: str, system_prompt: str = "") -> str:
         return response.choices[0].message.content
 
     else:
-        raise ValueError(f"不支持的 LLM_PROVIDER: {LLM_PROVIDER}。支持的 provider: mock, openai, anthropic, azure, gemini, ollama, zai/*")
+        raise ValueError(f"不支持的 LLM_PROVIDER: {LLM_PROVIDER}。支持的 provider: mock, openai, anthropic, glm, azure, gemini, ollama, zai/*")
 
 
 def call_llm(prompt: str, system_prompt: str = "") -> str:

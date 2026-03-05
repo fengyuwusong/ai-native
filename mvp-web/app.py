@@ -45,6 +45,14 @@ except ImportError:
     ERROR_HANDLER_AVAILABLE = False
     print("⚠️ error_handler 模块未找到，使用基础错误处理")
 
+# 导入 workflow 执行函数
+try:
+    from workflow import run_workflow_with_agents
+    WORKFLOW_AVAILABLE = True
+except ImportError:
+    WORKFLOW_AVAILABLE = False
+    print("⚠️ workflow 模块未找到")
+
 # 导入产物管理器
 try:
     from artifact_manager import (
@@ -534,6 +542,18 @@ async def _call_llm_internal(stage: Stage, context: dict) -> dict:
     
     from workflow import call_llm as sync_call_llm
     
+    # 记录审计日志 - LLM 调用开始
+    if AUDIT_AVAILABLE:
+        log_agent_action(
+            agent_name="llm",
+            action="call",
+            details={
+                "stage": stage.value,
+                "provider": LLM_PROVIDER,
+                "prompt_preview": str(context)[:200]
+            }
+        )
+    
     # 根据阶段构建 prompt
     if stage == Stage.REQUIREMENT:
         prompt = f"请将以下需求整理为结构化需求：\n{context.get('input', '')}"
@@ -597,8 +617,20 @@ class WorkflowEngine:
             except:
                 pass
     
-    async def run_workflow(self, workflow_id: str, user_input: str):
-        """执行完整工作流"""
+    async def run_workflow(self, workflow_id: str, user_input: str, project_type: str = "calculator"):
+        """执行完整工作流 - 使用实际的 workflow.py"""
+        # 记录审计日志 - 工作流开始
+        if AUDIT_AVAILABLE:
+            log_agent_action(
+                agent_name="workflow",
+                action="start",
+                details={
+                    "workflow_id": workflow_id,
+                    "user_input": user_input[:500],
+                    "project_type": project_type
+                }
+            )
+        
         workflow = WorkflowState(
             workflow_id=workflow_id,
             input=user_input,
@@ -628,112 +660,154 @@ class WorkflowEngine:
             "workflow": asdict(workflow)
         })
         
-        context = {"input": user_input}
-        
-        # 依次执行各阶段
-        for name, stage in stages:
-            workflow.current_stage = stage
-            agent = workflow.agents[stage.value]
-            agent.status = AgentStatus.RUNNING
-            agent.started_at = datetime.now().isoformat()
-            agent.message = f"正在执行..."
-            
-            # 广播 Agent 开始
-            await self.broadcast({
-                "type": "agent_started",
-                "stage": stage.value,
-                "agent": asdict(agent)
-            })
-            
-            try:
-                # 模拟进度更新
-                for progress in [25, 50, 75, 100]:
-                    agent.progress = progress
-                    agent.message = f"处理中... {progress}%"
-                    await self.broadcast({
-                        "type": "agent_progress",
-                        "stage": stage.value,
-                        "progress": progress,
-                        "message": agent.message
-                    })
-                    await asyncio.sleep(0.5)
+        try:
+            if not WORKFLOW_AVAILABLE:
+                # Workflow 模块不可用，使用旧的 mock 逻辑
+                print("⚠️ workflow 模块不可用，使用 mock 模式")
+                context = {"input": user_input}
                 
-                # 调用 LLM
-                result = await call_llm(stage, context)
-                
-                # 保存产物（使用产物管理器）
-                if ARTIFACT_MANAGER_AVAILABLE and result:
-                    # 映射 Stage 到 ArtifactType
-                    stage_to_type = {
-                        Stage.REQUIREMENT: ArtifactType.REQUIREMENT,
-                        Stage.PRD: ArtifactType.PRD,
-                        Stage.DESIGN: ArtifactType.DESIGN,
-                        Stage.CODE: ArtifactType.CODE,
-                        Stage.TEST: ArtifactType.TEST,
-                        Stage.RELEASE: ArtifactType.RELEASE
-                    }
+                for name, stage in stages:
+                    workflow.current_stage = stage
+                    agent = workflow.agents[stage.value]
+                    agent.status = AgentStatus.RUNNING
+                    agent.started_at = datetime.now().isoformat()
+                    agent.message = f"正在执行..."
                     
-                    artifact_type = stage_to_type.get(stage)
-                    if artifact_type:
-                        # 检查是否已有该产物
-                        existing_artifacts = [
-                            a for a in artifact_manager.list_project_artifacts(workflow_id)
-                            if a.type == artifact_type
-                        ]
+                    await self.broadcast({
+                        "type": "agent_started",
+                        "stage": stage.value,
+                        "agent": asdict(agent)
+                    })
+                    
+                    try:
+                        for progress in [25, 50, 75, 100]:
+                            agent.progress = progress
+                            agent.message = f"处理中... {progress}%"
+                            await self.broadcast({
+                                "type": "agent_progress",
+                                "stage": stage.value,
+                                "progress": progress,
+                                "message": agent.message
+                            })
+                            await asyncio.sleep(0.3)
                         
-                        content = json.dumps(result, ensure_ascii=False, indent=2)
+                        result = await call_llm(stage, context)
                         
-                        if existing_artifacts:
-                            # 更新现有产物
-                            artifact = existing_artifacts[0]
-                            artifact_manager.add_version(
-                                artifact_id=artifact.id,
-                                content=content,
-                                changes=f"工作流执行更新 - {datetime.now().isoformat()}"
-                            )
+                        workflow.artifacts[stage] = result
+                        context.update(result)
+                        
+                        agent.status = AgentStatus.SUCCESS
+                        agent.finished_at = datetime.now().isoformat()
+                        agent.message = "完成"
+                        agent.output = json.dumps(result, ensure_ascii=False, indent=2)[:500]
+                        
+                    except Exception as e:
+                        agent.status = AgentStatus.FAILED
+                        agent.message = str(e)
+                    
+                    await self.broadcast({
+                        "type": "agent_finished",
+                        "stage": stage.value,
+                        "agent": asdict(agent),
+                        "artifact": workflow.artifacts.get(stage)
+                    })
+            else:
+                # 使用实际的 workflow 执行
+                print(f"🚀 开始执行实际 workflow (LLM_PROVIDER={LLM_PROVIDER}, project_type={project_type})")
+                
+                # 在线程池中执行同步的 workflow 函数
+                def execute_workflow():
+                    return run_workflow_with_agents(user_input, project_type)
+                
+                # 执行 workflow 并获取结果
+                result = await asyncio.to_thread(execute_workflow)
+                
+                # 处理结果并更新 WebSocket 状态
+                artifacts = result.get("artifacts", {})
+                
+                for name, stage in stages:
+                    stage_key = stage.value
+                    if stage_key in artifacts:
+                        agent = workflow.agents[stage_key]
+                        agent.status = AgentStatus.RUNNING
+                        agent.started_at = datetime.now().isoformat()
+                        agent.message = f"正在执行..."
+                        
+                        await self.broadcast({
+                            "type": "agent_started",
+                            "stage": stage_key,
+                            "agent": asdict(agent)
+                        })
+                        
+                        # 模拟进度（因为实际 workflow 已经完成）
+                        for progress in [50, 100]:
+                            agent.progress = progress
+                            agent.message = f"处理中... {progress}%"
+                            await self.broadcast({
+                                "type": "agent_progress",
+                                "stage": stage_key,
+                                "progress": progress,
+                                "message": agent.message
+                            })
+                            await asyncio.sleep(0.2)
+                        
+                        # 保存产物
+                        artifact_content = artifacts[stage_key]
+                        workflow.artifacts[stage] = artifact_content
+                        
+                        agent.status = AgentStatus.SUCCESS
+                        agent.finished_at = datetime.now().isoformat()
+                        agent.message = "完成"
+                        
+                        if isinstance(artifact_content, dict):
+                            agent.output = json.dumps(artifact_content, ensure_ascii=False, indent=2)[:500]
                         else:
-                            # 创建新产物
-                            artifact_manager.create_artifact(
-                                name=f"{name} - {workflow_id[:8]}",
-                                artifact_type=artifact_type,
-                                project_id=workflow_id,
-                                content=content,
-                                metadata={"workflow_id": workflow_id, "stage": stage.value},
-                                changes="工作流初始生成"
-                            )
-                
-                # 保存产物（兼容旧逻辑）
-                workflow.artifacts[stage] = result
-                context.update(result)
-                
-                agent.status = AgentStatus.SUCCESS
-                agent.finished_at = datetime.now().isoformat()
-                agent.message = "完成"
-                agent.output = json.dumps(result, ensure_ascii=False, indent=2)[:500]
-                
-            except Exception as e:
-                agent.status = AgentStatus.FAILED
-                agent.message = str(e)
+                            agent.output = str(artifact_content)[:500]
+                        
+                        await self.broadcast({
+                            "type": "agent_finished",
+                            "stage": stage_key,
+                            "agent": asdict(agent),
+                            "artifact": artifact_content
+                        })
             
-            # 广播 Agent 完成
+            workflow.status = "completed"
+            workflow.current_stage = None
+            
+            # 记录审计日志 - 工作流完成
+            if AUDIT_AVAILABLE:
+                log_agent_action(
+                    agent_name="workflow",
+                    action="complete",
+                    details={
+                        "workflow_id": workflow_id,
+                        "artifacts": list(workflow.artifacts.keys())
+                    }
+                )
+            
+            # 广播工作流完成
             await self.broadcast({
-                "type": "agent_finished",
-                "stage": stage.value,
-                "agent": asdict(agent),
-                "artifact": workflow.artifacts.get(stage)
+                "type": "workflow_finished",
+                "workflow": asdict(workflow)
             })
-        
-        workflow.status = "completed"
-        workflow.current_stage = None
-        
-        # 广播工作流完成
-        await self.broadcast({
-            "type": "workflow_finished",
-            "workflow": asdict(workflow)
-        })
-        
-        return workflow
-
+            
+            return workflow
+            
+        except Exception as e:
+            print(f"❌ Workflow 执行失败: {e}")
+            import traceback
+            traceback.print_exc()
+            
+            workflow.status = "failed"
+            workflow.error = str(e)
+            
+            await self.broadcast({
+                "type": "workflow_failed",
+                "workflow": asdict(workflow),
+                "error": str(e)
+            })
+            
+            return workflow
 # ============================================================
 # FastAPI 应用
 # ============================================================
@@ -870,11 +944,17 @@ async def start_workflow(input: dict):
     import uuid
     workflow_id = str(uuid.uuid4())
     user_input = input.get("requirement", "")
-    
+    project_type = input.get("project_type", "calculator")
+
     # 异步执行工作流
-    asyncio.create_task(engine.run_workflow(workflow_id, user_input))
-    
-    return {"workflow_id": workflow_id, "status": "started"}
+    asyncio.create_task(engine.run_workflow(workflow_id, user_input, project_type))
+
+    return {
+        "workflow_id": workflow_id,
+        "status": "started",
+        "project_type": project_type,
+        "llm_provider": LLM_PROVIDER
+    }
 
 
 @app.get("/api/errors/stats")
@@ -3008,27 +3088,36 @@ def log_agent_action(agent_name: str, action: str, details: Dict[str, Any]):
         return
     
     try:
-        # 映射到审计动作类型
+        # 映射到审计动作类型（使用 audit.py 中定义的类型）
+        from audit import AuditActionType
+        
         action_mapping = {
-            "start": AuditActionType.AGENT_EXECUTE,
-            "complete": AuditActionType.AGENT_COMPLETE,
-            "error": AuditActionType.AGENT_ERROR,
-            "delete": AuditActionType.ARTIFACT_DELETE
+            "start": AuditActionType.WORKFLOW_START,  # Agent 开始执行
+            "complete": AuditActionType.WORKFLOW_COMPLETE,  # Agent 完成
+            "call": AuditActionType.LLM_CALL,  # LLM 调用
+            "error": AuditActionType.WORKFLOW_FAIL,  # Agent 错误
+            "delete": AuditActionType.ARTIFACT_DELETE  # 删除操作
         }
         
-        audit_action = action_mapping.get(action, AuditActionType.CUSTOM)
+        audit_action = action_mapping.get(action, AuditActionType.WORKFLOW_START)
+        
+        # 确定严重级别
+        from audit import AuditSeverity
+        severity = AuditSeverity.INFO
+        if action == "error":
+            severity = AuditSeverity.ERROR
         
         manager = get_audit_manager()
         manager.log(
-            action=audit_action,
-            severity=AuditSeverity.INFO,
-            agent_name=agent_name,
-            action_name=action,
-            details=details,
-            message=f"{agent_name} - {action}"
+            action_type=audit_action,
+            message=f"{agent_name} - {action}",
+            severity=severity,
+            details=details
         )
     except Exception as e:
         print(f"⚠️ 审计日志记录失败: {e}")
+        import traceback
+        traceback.print_exc()
 
 
 # ============================================================

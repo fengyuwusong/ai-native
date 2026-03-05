@@ -1,0 +1,23 @@
+{
+  "files": [
+    {
+      "name": "index.html",
+      "content": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Web Calculator</title>\n    <link rel=\"stylesheet\" href=\"styles.css\">\n</head>\n<body>\n    <div id=\"calculator\">\n        <input type=\"text\" id=\"display\" disabled>\n        <button onclick=\"clearDisplay()\">C</button>\n        <button onclick=\"appendNumber('1')\">1</button>\n        <button onclick=\"appendNumber('2')\">2</button>\n        <button onclick=\"appendNumber('3')\">3</button>\n        <button onclick=\"setOperation('+')\">+</button>\n        <button onclick=\"appendNumber('4')\">4</button>\n        <button onclick=\"appendNumber('5')\">5</button>\n        <button onclick=\"appendNumber('6')\">6</button>\n        <button onclick=\"setOperation('-')\">-</button>\n        <button onclick=\"appendNumber('7')\">7</button>\n        <button onclick=\"appendNumber('8')\">8</button>\n        <button onclick=\"appendNumber('9')\">9</button>\n        <button onclick=\"setOperation('*')\">*</button>\n        <button onclick=\"appendNumber('0')\">0</button>\n        <button onclick=\"setOperation('/')\">/</button>\n        <button onclick=\"calculate()\">=</button>\n    </div>\n    <script src=\"calculator.js\"></script>\n</body>\n</html>"
+    },
+    {
+      "name": "styles.css",
+      "content": "body {\n    font-family: Arial, sans-serif;\n    display: flex;\n    justify-content: center;\n    align-items: center;\n    height: 100vh;\n    margin: 0;\n}\n#calculator {\n    border: 1px solid #ccc;\n    padding: 10px;\n    display: grid;\n    grid-template-columns: repeat(4, 1fr);\n    gap: 10px;\n}\nbutton {\n    width: 100%;\n    padding: 10px;\n    font-size: 16px;\n    cursor: pointer;\n}\n#display {\n    grid-column: 1 / -1;\n    padding: 10px;\n    margin-bottom: 10px;\n    text-align: right;\n    font-size: 20px;\n    border: 1px solid #ccc;\n}"
+    },
+    {
+      "name": "calculator.js",
+      "content": "let currentInput = \"\";\nlet previousInput = \"\";\nlet operation = null;\nlet result = null;\n\nfunction appendNumber(number) {\n    currentInput += number;\n    updateDisplay();\n}\nfunction setOperation(op) {\n    if (currentInput !== \"\") {\n        if (operation && previousInput !== \"\") {\n            calculate();\n        }\n        operation = op;\n        previousInput = currentInput;\n        currentInput = \"\";\n    }\n}\nfunction calculate() {\n    let prev = parseFloat(previousInput);\n    let current = parseFloat(currentInput);\n    let answer;\n    if (isNaN(prev) || isNaN(current)) return;\n    switch (operation) {\n        case '+':\n            answer = prev + current;\n            break;\n        case '-':\n            answer = prev - current;\n            break;\n        case '*':\n            answer = prev * current;\n            break;\n        case '/':\n            if (current === 0) {\n                alert(\"Division by zero is not allowed.\");\n                return;\n            }\n            answer = prev / current;\n            break;\n    }\n    result = answer;\n    previousInput = \"\";\n    operation = null;\n    currentInput = answer.toString();\n    updateDisplay();\n}\nfunction clearDisplay() {\n    currentInput = \"\";\n    previousInput = \"\";\n    operation = null;\n    result = null;\n    updateDisplay();\n}\nfunction updateDisplay() {\n    document.getElementById('display').value = currentInput;\n}"
+    }
+  ],
+  "instructions": [
+    "1. Open the index.html file in a web browser.",
+    "2. Use the buttons to enter numbers and operations.",
+    "3. Press the '=' button to calculate the result.",
+    "4. Press the 'C' button to clear the display.",
+    "5. The result will be displayed in the 'display' field."
+  ]
+}

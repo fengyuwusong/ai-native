@@ -103,7 +103,7 @@ class DatabaseManager:
     def _get_connection(self) -> sqlite3.Connection:
         """获取数据库连接"""
         if self.conn is None:
-            self.conn = sqlite3.connect(self.db_path)
+            self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
             self.conn.row_factory = sqlite3.Row
             # 启用外键约束
             self.conn.execute("PRAGMA foreign_keys = ON")

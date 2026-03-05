@@ -1,0 +1,83 @@
+[
+  {
+    "test_case_id": "TC001",
+    "test_summary": "Verify that the calculator display is initially disabled",
+    "test_steps": [
+      "1. Load the index.html page in a web browser.",
+      "2. Check that the input element with id 'display' is present.",
+      "3. Verify that the input element with id 'display' has the attribute 'disabled'."
+    ],
+    "expected_results": "The display input should be disabled."
+  },
+  {
+    "test_case_id": "TC002",
+    "test_summary": "Verify that calculator buttons correctly append values",
+    "test_steps": [
+      "1. Click the '1' button.",
+      "2. Check that the value '1' is appended to the display.",
+      "3. Repeat steps 1 and 2 for each number button."
+    ],
+    "expected_results": "Each number button should append its corresponding value to the display."
+  },
+  {
+    "test_case_id": "TC003",
+    "test_summary": "Verify that arithmetic operations are set correctly",
+    "test_steps": [
+      "1. Click the '+' button.",
+      "2. Check that the display shows '+'.",
+      "3. Click a number button (e.g., '2').",
+      "4. Verify that the number '2' is displayed after the '+'."
+    ],
+    "expected_results": "Arithmetic operations should be set correctly when clicked."
+  },
+  {
+    "test_case_id": "TC004",
+    "test_summary": "Verify that the '=' button performs calculation",
+    "test_steps": [
+      "1. Enter a calculation such as '2 + 3'.",
+      "2. Click the '=' button.",
+      "3. Check that the result '5' is displayed on the screen."
+    ],
+    "expected_results": "The '=' button should correctly perform the calculation."
+  },
+  {
+    "test_case_id": "TC005",
+    "test_summary": "Verify that the 'C' button clears the display",
+    "test_steps": [
+      "1. Enter a calculation such as '5 + 2'.",
+      "2. Click the '=' button to get the result '7'.",
+      "3. Click the 'C' button.",
+      "4. Verify that the display is cleared and shows nothing."
+    ],
+    "expected_results": "The 'C' button should clear the display."
+  },
+  {
+    "test_case_id": "TC006",
+    "test_summary": "Verify that division by zero is handled",
+    "test_steps": [
+      "1. Enter a calculation such as '5 / 0'.",
+      "2. Click the '=' button.",
+      "3. Check that the display shows an appropriate error message or remains unchanged."
+    ],
+    "expected_results": "The calculator should handle division by zero without causing an error."
+  },
+  {
+    "test_case_id": "TC007",
+    "test_summary": "Verify that the CSS styles are applied correctly",
+    "test_steps": [
+      "1. Open the 'styles.css' file.",
+      "2. Review the CSS rules to ensure that they match the intended styles of the calculator.",
+      "3. Visually inspect the calculator in the browser to verify that the styles are applied correctly."
+    ],
+    "expected_results": "All CSS styles should be applied correctly to the calculator."
+  },
+  {
+    "test_case_id": "TC008",
+    "test_summary": "Verify that the calculator works with different screen sizes",
+    "test_steps": [
+      "1. Resize the browser window to different sizes.",
+      "2. Check that the calculator layout adjusts correctly to the screen size."
+    ],
+    "expected_results": "The calculator should be responsive and adjust its layout to different screen sizes."
+  }
+]

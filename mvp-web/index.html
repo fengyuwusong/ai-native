@@ -1532,6 +1532,21 @@
                             <h4>🟣 Anthropic</h4>
                             <p>Claude 3.5 · 安全可靠</p>
                         </div>
+                        <!-- Gemini -->
+                        <div class="provider-card" data-provider="gemini" onclick="selectProvider('gemini')">
+                            <h4>🟡 Gemini</h4>
+                            <p>Google · 多模态长上下文</p>
+                        </div>
+                        <!-- Azure -->
+                        <div class="provider-card" data-provider="azure" onclick="selectProvider('azure')">
+                            <h4>🔵 Azure</h4>
+                            <p>企业级 OpenAI</p>
+                        </div>
+                        <!-- Ollama -->
+                        <div class="provider-card" data-provider="ollama" onclick="selectProvider('ollama')">
+                            <h4>🟤 Ollama</h4>
+                            <p>本地模型 · 隐私保护</p>
+                        </div>
                         <!-- Mock -->
                         <div class="provider-card" data-provider="mock" onclick="selectProvider('mock')">
                             <h4>⚪ Mock</h4>
@@ -2043,6 +2058,30 @@
                 modelEnv: 'ANTHROPIC_MODEL',
                 baseUrlEnv: 'ANTHROPIC_BASE_URL'
             },
+            gemini: {
+                name: 'Gemini',
+                models: ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-pro'],
+                defaultBaseUrl: 'https://generativelanguage.googleapis.com',
+                apiKeyEnv: 'GEMINI_API_KEY',
+                modelEnv: 'GEMINI_MODEL',
+                baseUrlEnv: 'GEMINI_BASE_URL'
+            },
+            azure: {
+                name: 'Azure OpenAI',
+                models: ['gpt-4o', 'gpt-4-turbo'],
+                defaultBaseUrl: 'https://your-resource.openai.azure.com/',
+                apiKeyEnv: 'AZURE_OPENAI_API_KEY',
+                modelEnv: 'AZURE_OPENAI_DEPLOYMENT',
+                baseUrlEnv: 'AZURE_OPENAI_ENDPOINT'
+            },
+            ollama: {
+                name: 'Ollama',
+                models: ['llama2', 'mistral', 'qwen2', 'codellama', 'phi3'],
+                defaultBaseUrl: 'http://localhost:11434',
+                apiKeyEnv: '',
+                modelEnv: 'OLLAMA_MODEL',
+                baseUrlEnv: 'OLLAMA_BASE_URL'
+            },
             mock: {
                 name: 'Mock',
                 models: ['mock-default'],
@@ -2063,10 +2102,15 @@
         
         // 页面切换
         function showMainPage() {
-            document.getElementById('main-page').classList.remove('hidden');
-            document.getElementById('config-page').classList.remove('active');
-            document.getElementById('audit-page').style.display = 'none';
-            document.getElementById('demo-hint').style.display = 'block';
+            const mainPage = document.getElementById('main-page');
+            const configPage = document.getElementById('config-page');
+            const auditPage = document.getElementById('audit-page');
+            const demoHint = document.getElementById('demo-hint');
+            
+            if (mainPage) mainPage.classList.remove('hidden');
+            if (configPage) configPage.classList.remove('active');
+            if (auditPage) auditPage.style.display = 'none';
+            if (demoHint) demoHint.style.display = 'block';
             
             // 更新按钮状态
             document.querySelectorAll('.header-btn').forEach(btn => btn.classList.remove('active'));
@@ -2074,10 +2118,15 @@
         }
         
         function showConfigPage() {
-            document.getElementById('main-page').classList.add('hidden');
-            document.getElementById('config-page').classList.add('active');
-            document.getElementById('audit-page').style.display = 'none';
-            document.getElementById('demo-hint').style.display = 'none';
+            const mainPage = document.getElementById('main-page');
+            const configPage = document.getElementById('config-page');
+            const auditPage = document.getElementById('audit-page');
+            const demoHint = document.getElementById('demo-hint');
+            
+            if (mainPage) mainPage.classList.add('hidden');
+            if (configPage) configPage.classList.add('active');
+            if (auditPage) auditPage.style.display = 'none';
+            if (demoHint) demoHint.style.display = 'none';
             
             // 更新按钮状态
             document.querySelectorAll('.header-btn').forEach(btn => btn.classList.remove('active'));
@@ -2088,10 +2137,15 @@
         }
         
         function showAuditPage() {
-            document.getElementById('main-page').classList.add('hidden');
-            document.getElementById('config-page').classList.remove('active');
-            document.getElementById('audit-page').style.display = 'block';
-            document.getElementById('demo-hint').style.display = 'none';
+            const mainPage = document.getElementById('main-page');
+            const configPage = document.getElementById('config-page');
+            const auditPage = document.getElementById('audit-page');
+            const demoHint = document.getElementById('demo-hint');
+            
+            if (mainPage) mainPage.classList.add('hidden');
+            if (configPage) configPage.classList.remove('active');
+            if (auditPage) auditPage.style.display = 'block';
+            if (demoHint) demoHint.style.display = 'none';
             
             // 更新按钮状态
             document.querySelectorAll('.header-btn').forEach(btn => btn.classList.remove('active'));
@@ -2457,6 +2511,12 @@
         
         // 选择 Provider
         function selectProvider(provider) {
+            // Validate provider exists in config
+            if (!PROVIDER_CONFIG[provider]) {
+                console.warn(`Unknown provider: ${provider}, defaulting to glm`);
+                provider = 'glm';
+            }
+            
             currentProvider = provider;
             llmConfig.provider = provider;
             
@@ -2464,24 +2524,34 @@
             document.querySelectorAll('.provider-card').forEach(card => {
                 card.classList.remove('selected');
             });
-            document.querySelector(`.provider-card[data-provider="${provider}"]`).classList.add('selected');
+            
+            const providerCard = document.querySelector(`.provider-card[data-provider="${provider}"]`);
+            if (providerCard) {
+                providerCard.classList.add('selected');
+            } else {
+                console.warn(`Provider card not found: ${provider}`);
+            }
             
             // 更新模型列表
             updateModelList(provider);
             
             // 显示/隐藏配置区域
             const configSection = document.getElementById('api-config-section');
-            if (provider === 'mock') {
-                configSection.style.opacity = '0.5';
-                configSection.style.pointerEvents = 'none';
-            } else {
-                configSection.style.opacity = '1';
-                configSection.style.pointerEvents = 'auto';
+            if (configSection) {
+                if (provider === 'mock') {
+                    configSection.style.opacity = '0.5';
+                    configSection.style.pointerEvents = 'none';
+                } else {
+                    configSection.style.opacity = '1';
+                    configSection.style.pointerEvents = 'auto';
+                }
             }
             
             // 更新 Base URL
             const baseUrlInput = document.getElementById('base-url');
-            baseUrlInput.placeholder = PROVIDER_CONFIG[provider].defaultBaseUrl || '无默认值';
+            if (baseUrlInput && PROVIDER_CONFIG[provider]) {
+                baseUrlInput.placeholder = PROVIDER_CONFIG[provider].defaultBaseUrl || '无默认值';
+            }
         }
         
         // 更新模型列表

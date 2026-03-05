@@ -1,0 +1,125 @@
+{
+  "artifacts": {
+    "92168970-66f6-4a4c-8a1f-a9eda2075a8d_requirement_d66763d7": {
+      "id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d_requirement_d66763d7",
+      "name": "需求整理 - 92168970",
+      "type": "requirement",
+      "project_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+      "current_version": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "created_at": "2026-03-05T11:34:23.699925",
+          "content_hash": "d5ac1beba439b18f",
+          "content_path": "/root/.openclaw/workspace/projects/ai-native-workflow-mvp/mvp-impl/artifacts/92168970-66f6-4a4c-8a1f-a9eda2075a8d/requirement/v1.0.0.json",
+          "metadata": {
+            "workflow_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+            "stage": "requirement"
+          },
+          "status": "generated",
+          "changes": "工作流初始生成",
+          "author": "AI Agent"
+        }
+      ],
+      "created_at": "2026-03-05T11:34:23.701898",
+      "updated_at": "2026-03-05T11:34:23.701913"
+    },
+    "92168970-66f6-4a4c-8a1f-a9eda2075a8d_prd_f0901c10": {
+      "id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d_prd_f0901c10",
+      "name": "PRD 生成 - 92168970",
+      "type": "prd",
+      "project_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+      "current_version": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "created_at": "2026-03-05T11:34:56.399815",
+          "content_hash": "ac5c936a55194c0c",
+          "content_path": "/root/.openclaw/workspace/projects/ai-native-workflow-mvp/mvp-impl/artifacts/92168970-66f6-4a4c-8a1f-a9eda2075a8d/prd/v1.0.0.md",
+          "metadata": {
+            "workflow_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+            "stage": "prd"
+          },
+          "status": "generated",
+          "changes": "工作流初始生成",
+          "author": "AI Agent"
+        }
+      ],
+      "created_at": "2026-03-05T11:34:56.399860",
+      "updated_at": "2026-03-05T11:34:56.399864"
+    },
+    "92168970-66f6-4a4c-8a1f-a9eda2075a8d_design_e15a6b61": {
+      "id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d_design_e15a6b61",
+      "name": "技术设计 - 92168970",
+      "type": "design",
+      "project_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+      "current_version": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "created_at": "2026-03-05T11:35:38.564012",
+          "content_hash": "b582e933ab21da3d",
+          "content_path": "/root/.openclaw/workspace/projects/ai-native-workflow-mvp/mvp-impl/artifacts/92168970-66f6-4a4c-8a1f-a9eda2075a8d/design/v1.0.0.md",
+          "metadata": {
+            "workflow_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+            "stage": "design"
+          },
+          "status": "generated",
+          "changes": "工作流初始生成",
+          "author": "AI Agent"
+        }
+      ],
+      "created_at": "2026-03-05T11:35:38.564047",
+      "updated_at": "2026-03-05T11:35:38.564050"
+    },
+    "92168970-66f6-4a4c-8a1f-a9eda2075a8d_code_49403256": {
+      "id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d_code_49403256",
+      "name": "代码生成 - 92168970",
+      "type": "code",
+      "project_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+      "current_version": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "created_at": "2026-03-05T11:36:28.799080",
+          "content_hash": "4455eded9c61c4cd",
+          "content_path": "/root/.openclaw/workspace/projects/ai-native-workflow-mvp/mvp-impl/artifacts/92168970-66f6-4a4c-8a1f-a9eda2075a8d/code/v1.0.0.json",
+          "metadata": {
+            "workflow_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+            "stage": "code"
+          },
+          "status": "generated",
+          "changes": "工作流初始生成",
+          "author": "AI Agent"
+        }
+      ],
+      "created_at": "2026-03-05T11:36:28.799116",
+      "updated_at": "2026-03-05T11:36:28.799119"
+    },
+    "92168970-66f6-4a4c-8a1f-a9eda2075a8d_test_383edbc7": {
+      "id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d_test_383edbc7",
+      "name": "测试验证 - 92168970",
+      "type": "test",
+      "project_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+      "current_version": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "created_at": "2026-03-05T11:37:11.102808",
+          "content_hash": "c03b977ac27106bb",
+          "content_path": "/root/.openclaw/workspace/projects/ai-native-workflow-mvp/mvp-impl/artifacts/92168970-66f6-4a4c-8a1f-a9eda2075a8d/test/v1.0.0.json",
+          "metadata": {
+            "workflow_id": "92168970-66f6-4a4c-8a1f-a9eda2075a8d",
+            "stage": "test"
+          },
+          "status": "generated",
+          "changes": "工作流初始生成",
+          "author": "AI Agent"
+        }
+      ],
+      "created_at": "2026-03-05T11:37:11.103356",
+      "updated_at": "2026-03-05T11:37:11.103362"
+    }
+  },
+  "updated_at": "2026-03-05T11:37:11.103495"
+}
