@@ -1444,6 +1444,213 @@
             padding: 40px;
             color: rgba(255,255,255,0.5);
         }
+        /* 标准详情展开样式 */
+        .standard-item {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .standard-item:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(102, 126, 234, 0.3);
+        }
+        
+        .standard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .expand-btn {
+            background: rgba(102, 126, 234, 0.2);
+            border: 1px solid rgba(102, 126, 234, 0.3);
+            border-radius: 6px;
+            padding: 6px 12px;
+            color: rgba(255, 255, 255, 0.8);
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+        }
+        
+        .expand-btn:hover {
+            background: rgba(102, 126, 234, 0.3);
+            color: #fff;
+        }
+        
+        .standard-detail {
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .detail-section {
+            margin-bottom: 16px;
+        }
+        
+        .detail-section h4 {
+            font-size: 0.95rem;
+            color: rgba(255, 255, 255, 0.8);
+            margin-bottom: 8px;
+        }
+        
+        .field-item {
+            margin-bottom: 6px;
+            font-size: 0.85rem;
+            color: rgba(255, 255, 255, 0.7);
+        }
+        
+        .field-item strong {
+            color: rgba(255, 255, 255, 0.9);
+        }
+        
+        .detail-section ul {
+            margin-left: 20px;
+            font-size: 0.85rem;
+            line-height: 1.6;
+        }
+        
+        .detail-section li {
+            margin-bottom: 4px;
+            color: rgba(255, 255, 255, 0.7);
+        }
+        
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        /* 阶段详情按钮样式 */
+        .detail-btn {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(102, 126, 234, 0.2);
+            border: 1px solid rgba(102, 126, 234, 0.4);
+            border-radius: 6px;
+            padding: 6px 12px;
+            color: rgba(255, 255, 255, 0.9);
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+            z-index: 10;
+        }
+        
+        .detail-btn:hover {
+            background: rgba(102, 126, 234, 0.4);
+            transform: translateY(-2px);
+        }
+        
+        /* 阶段详情弹窗样式 */
+        .stage-detail-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+            animation: fadeIn 0.3s ease-out;
+        }
+        
+        .stage-detail-modal {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            border: 1px solid rgba(102, 126, 234, 0.3);
+            border-radius: 20px;
+            width: 90%;
+            max-width: 900px;
+            max-height: 80vh;
+            overflow-y: auto;
+            animation: popupSlideIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        
+        .modal-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .modal-header h2 {
+            font-size: 1.3rem;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .modal-close {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 1.5rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .modal-close:hover {
+            background: rgba(255, 59, 48, 0.2);
+            border-color: rgba(255, 59, 48, 0.5);
+            color: #ff3b30;
+        }
+        
+        .modal-body {
+            padding: 24px;
+        }
+        
+        .progress-section, .artifact-section {
+            margin-bottom: 24px;
+        }
+        
+        .progress-section h3, .artifact-section h3 {
+            font-size: 1.1rem;
+            margin-bottom: 12px;
+            color: rgba(255, 255, 255, 0.9);
+        }
+        
+        .progress-info {
+            background: rgba(102, 126, 234, 0.1);
+            border: 1px solid rgba(102, 126, 234, 0.2);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 12px;
+            font-size: 0.95rem;
+        }
+        
+        .agent-output {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 16px;
+            overflow-x: auto;
+        }
+        
+        .agent-output pre {
+            font-size: 0.85rem;
+            color: rgba(255, 255, 255, 0.8);
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        
+        .flow-stage {
+            position: relative;
+        }
     </style>
 </head>
 <body>
@@ -1766,7 +1973,38 @@
                     "用户故事是否完整（As a... I want to... So that...）",
                     "验收标准是否可测试",
                     "优先级是否合理（P0-P3）"
-                ]
+                ],
+                description: "将原始需求整理为清晰、可执行的需求描述",
+                purpose: "为后续 PRD 和技术设计提供准确的输入",
+                fieldDescriptions: {
+                    title: "需求标题，一句话概括需求",
+                    description: "需求描述，详细说明需求内容",
+                    user_story: "用户故事（As a [角色], I want to [目标], So that [价值]）",
+                    acceptance_criteria: "验收标准，可测试、可量化的条件",
+                    priority: "优先级（P0-紧急/P1-高/P2-中/P3-低）"
+                },
+                bestPractices: [
+                    "使用 INVEST 原则检验需求质量",
+                    "验收标准使用 Given-When-Then 格式",
+                    "大需求拆分为小需求（建议 1-3 天工作量）",
+                    "与相关方确认后再进入开发"
+                ],
+                commonIssues: [
+                    "验收标准模糊：使用不可量化表述",
+                    "范围蔓延：一个需求包含过多功能点",
+                    "缺少价值说明：只说做什么，不说为什么",
+                    "依赖未识别：开发时才发现阻塞依赖"
+                ],
+                example: {
+                    title: "用户登录功能",
+                    user_story: "As a 注册用户, I want to 使用邮箱和密码登录, So that 我可以访问个人中心",
+                    acceptance_criteria: [
+                        "支持邮箱格式验证",
+                        "密码错误提示不超过3次",
+                        "登录成功跳转到首页",
+                        "支持记住我功能"
+                    ]
+                }
             },
             prd: {
                 name: "PRD 文档",
@@ -1778,6 +2016,27 @@
                     "功能需求是否具体可执行",
                     "非功能需求是否合理",
                     "验收标准是否可测试"
+                ],
+                description: "产品需求文档，详细描述产品功能和非功能需求",
+                purpose: "为开发和测试团队提供明确的产品规格说明",
+                fieldDescriptions: {
+                    background: "项目背景和目标",
+                    user_scenarios: "用户使用场景描述",
+                    functional_requirements: "功能需求列表",
+                    non_functional_requirements: "非功能需求（性能、安全等）",
+                    acceptance_criteria: "验收标准"
+                },
+                bestPractices: [
+                    "使用清晰的业务术语",
+                    "每个功能点都有明确的验收标准",
+                    "非功能需求要量化",
+                    "包含竞品分析和差异化说明"
+                ],
+                commonIssues: [
+                    "需求描述过于技术化",
+                    "缺少非功能需求",
+                    "验收标准不可测试",
+                    "范围不明确"
                 ]
             },
             design: {
@@ -1790,6 +2049,27 @@
                     "模块划分是否清晰",
                     "API 设计是否完整",
                     "数据设计是否合理"
+                ],
+                description: "技术设计方案，包含架构、模块、API 和数据设计",
+                purpose: "指导开发团队进行编码实现",
+                fieldDescriptions: {
+                    overview: "技术选型和设计概述",
+                    architecture: "系统架构图和说明",
+                    modules: "模块划分和职责",
+                    api_design: "API 接口设计",
+                    data_design: "数据模型和存储设计"
+                },
+                bestPractices: [
+                    "考虑可扩展性和可维护性",
+                    "使用业界成熟的技术方案",
+                    "文档化关键决策",
+                    "考虑安全和性能"
+                ],
+                commonIssues: [
+                    "过度设计",
+                    "缺少性能考虑",
+                    "未考虑边界情况",
+                    "技术选型不合理"
                 ]
             },
             code: {
@@ -1801,6 +2081,25 @@
                     "是否有必要的注释",
                     "是否处理了边界情况",
                     "是否有安全风险"
+                ],
+                description: "源代码实现，包含代码文件、依赖和使用说明",
+                purpose: "实现产品功能，可部署和运行",
+                fieldDescriptions: {
+                    files: "代码文件列表（filename, language, content）",
+                    dependencies: "依赖包列表",
+                    instructions: "使用和部署说明"
+                },
+                bestPractices: [
+                    "遵循代码规范（ESLint/Pylint等）",
+                    "编写单元测试",
+                    "添加必要的注释",
+                    "处理异常和边界情况"
+                ],
+                commonIssues: [
+                    "缺少错误处理",
+                    "代码重复",
+                    "安全漏洞",
+                    "性能问题"
                 ]
             },
             test: {
@@ -1811,6 +2110,25 @@
                     "测试用例是否覆盖主要功能",
                     "边界条件是否测试",
                     "覆盖率是否达标（>80%）"
+                ],
+                description: "测试用例和测试报告",
+                purpose: "验证产品功能和质量",
+                fieldDescriptions: {
+                    test_cases: "测试用例列表",
+                    results: "测试结果",
+                    coverage: "代码覆盖率"
+                },
+                bestPractices: [
+                    "包含单元测试、集成测试、E2E测试",
+                    "测试边界条件和异常情况",
+                    "保持测试独立性",
+                    "定期运行测试"
+                ],
+                commonIssues: [
+                    "测试覆盖率不足",
+                    "缺少边界测试",
+                    "测试不稳定",
+                    "测试运行慢"
                 ]
             },
             release: {
@@ -1821,6 +2139,25 @@
                     "版本号是否正确",
                     "变更说明是否完整",
                     "部署信息是否清晰"
+                ],
+                description: "发布说明和部署信息",
+                purpose: "记录版本变更和部署步骤",
+                fieldDescriptions: {
+                    version: "版本号（语义化版本）",
+                    changes: "变更说明（新增/修复/改进）",
+                    deployment_info: "部署步骤和注意事项"
+                },
+                bestPractices: [
+                    "使用语义化版本号",
+                    "记录所有重要变更",
+                    "提供回滚方案",
+                    "通知相关方"
+                ],
+                commonIssues: [
+                    "版本号不规范",
+                    "变更说明不完整",
+                    "缺少回滚方案",
+                    "部署步骤不清晰"
                 ]
             }
         };
@@ -2698,13 +3035,66 @@
         function renderStandards() {
             const container = document.getElementById('standards-list');
             container.innerHTML = Object.entries(STANDARDS).map(([key, std]) => `
-                <div class="standard-item" onclick="selectStandard('${key}')">
-                    <h3>${std.icon} ${std.name}</h3>
-                    <ul>
+                <div class="standard-item" id="standard-${key}">
+                    <div class="standard-header" onclick="toggleStandardDetail('${key}')">
+                        <div>
+                            <h3>${std.icon} ${std.name}</h3>
+                            <p style="font-size: 0.85rem; color: rgba(255,255,255,0.6); margin-top: 4px;">${std.description || ''}</p>
+                        </div>
+                        <button class="expand-btn" id="expand-btn-${key}">▼ 详情</button>
+                    </div>
+                    <ul class="standard-checklist">
                         ${std.checklist.slice(0, 3).map(c => `<li>${c}</li>`).join('')}
                     </ul>
+                    <div class="standard-detail" id="detail-${key}" style="display: none;">
+                        <div class="detail-section">
+                            <h4>📋 字段说明</h4>
+                            ${std.fieldDescriptions ? Object.entries(std.fieldDescriptions).map(([field, desc]) => `
+                                <div class="field-item">
+                                    <strong>${field}:</strong> ${desc}
+                                </div>
+                            `).join('') : ''}
+                        </div>
+                        ${std.bestPractices ? `
+                        <div class="detail-section">
+                            <h4>✅ 最佳实践</h4>
+                            <ul>
+                                ${std.bestPractices.map(p => `<li>${p}</li>`).join('')}
+                            </ul>
+                        </div>
+                        ` : ''}
+                        ${std.commonIssues ? `
+                        <div class="detail-section">
+                            <h4>⚠️ 常见问题</h4>
+                            <ul>
+                                ${std.commonIssues.map(i => `<li>${i}</li>`).join('')}
+                            </ul>
+                        </div>
+                        ` : ''}
+                        ${std.example ? `
+                        <div class="detail-section">
+                            <h4>📝 示例</h4>
+                            <pre style="background: rgba(0,0,0,0.3); padding: 12px; border-radius: 8px; font-size: 0.85rem; overflow-x: auto;">${JSON.stringify(std.example, null, 2)}</pre>
+                        </div>
+                        ` : ''}
+                    </div>
                 </div>
             `).join('');
+        }
+
+        // 展开/收起标准详情
+        function toggleStandardDetail(key) {
+            const detail = document.getElementById(`detail-${key}`);
+            const btn = document.getElementById(`expand-btn-${key}`);
+            
+            if (detail.style.display === 'none') {
+                detail.style.display = 'block';
+                btn.textContent = '▲ 收起';
+                detail.style.animation = 'slideDown 0.3s ease-out';
+            } else {
+                detail.style.display = 'none';
+                btn.textContent = '▼ 详情';
+            }
         }
 
         // 渲染工作流
@@ -2726,9 +3116,60 @@
                         </svg>
                         <span class="flow-progress-text">0%</span>
                     </div>
+                    <button class="detail-btn" id="detail-btn-${key}" onclick="showStageDetail('${key}')" style="display: none;">
+                        📊 查看进度
+                    </button>
                 </div>
                 ${index < stages.length - 1 ? '<div class="flow-arrow">↓</div>' : ''}
             `).join('');
+        }
+
+        // 显示阶段详情弹窗（支持处理中状态）
+        function showStageDetail(stage) {
+            const std = STANDARDS[stage];
+            const artifact = artifacts[stage];
+            const ws = window.ws;
+            
+            // 创建详情弹窗
+            const modalHTML = `
+                <div class="stage-detail-overlay" id="stage-detail-overlay" onclick="closeStageDetail()">
+                    <div class="stage-detail-modal" onclick="event.stopPropagation()">
+                        <div class="modal-header">
+                            <h2>${std.icon} ${std.name} - 进度详情</h2>
+                            <button class="modal-close" onclick="closeStageDetail()">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="progress-section">
+                                <h3>📊 执行进度</h3>
+                                <div class="progress-info" id="progress-info-${stage}">
+                                    ${artifact ? '✅ 已完成' : '⏳ 处理中...'}
+                                </div>
+                                <div class="agent-output" id="agent-output-${stage}">
+                                    <pre>${artifact ? JSON.stringify(artifact, null, 2) : '等待 Agent 输出...'}</pre>
+                                </div>
+                            </div>
+                            ${artifact ? `
+                            <div class="artifact-section">
+                                <h3>📄 产物内容</h3>
+                                ${renderArtifactContent(stage, artifact)}
+                            </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', modalHTML);
+            document.body.style.overflow = 'hidden';
+        }
+
+        // 关闭阶段详情
+        function closeStageDetail() {
+            const overlay = document.getElementById('stage-detail-overlay');
+            if (overlay) {
+                overlay.remove();
+                document.body.style.overflow = '';
+            }
         }
 
         // 渲染标签页
@@ -2744,7 +3185,7 @@
         // ============================================================
         // 工作流执行
         // ============================================================
-        async function startWorkflow() {
+                async function startWorkflow() {
             if (isRunning) return;
             
             const input = document.getElementById('requirement-input').value.trim();
@@ -2769,18 +3210,294 @@
                 el.classList.remove('has-content');
             });
             
-            // 按顺序执行各阶段
-            const stages = Object.keys(STANDARDS);
-            for (const stage of stages) {
-                await runStage(stage);
+            // 使用 WebSocket 连接后端
+            await runWorkflowWithBackend(input);
+        }
+
+        // ============================================================
+        // 后端集成
+        // ============================================================
+        let ws = null;
+        
+        async function runWorkflowWithBackend(userInput) {
+            try {
+                // 建立 WebSocket 连接
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const wsUrl = `${protocol}//${window.location.host}/ws`;
+                
+                ws = new WebSocket(wsUrl);
+                
+                // 处理 WebSocket 消息
+                ws.onmessage = (event) => {
+                    const data = JSON.parse(event.data);
+                    handleWebSocketMessage(data);
+                };
+                
+                ws.onerror = (error) => {
+                    console.error('WebSocket 错误:', error);
+                    alert('WebSocket 连接错误，请检查后端服务');
+                    isRunning = false;
+                    document.getElementById('start-btn').disabled = false;
+                };
+                
+                ws.onclose = () => {
+                    console.log('WebSocket 连接已关闭');
+                };
+                
+                // 等待 WebSocket 连接建立
+                await new Promise((resolve) => {
+                    ws.onopen = resolve;
+                });
+                
+                // 调用后端 API 启动 workflow
+                const projectType = getSelectedProjectType();
+                const response = await fetch('/api/workflow/start', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        requirement: userInput,
+                        project_type: projectType
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('启动 workflow 失败');
+                }
+                
+                const result = await response.json();
+                console.log('Workflow 已启动:', result);
+                
+                // 更新 workflow info
+                document.getElementById('workflow-info').textContent = 
+                    `Workflow ID: ${result.workflow_id} | Provider: ${result.llm_provider}`;
+                
+            } catch (error) {
+                console.error('启动 workflow 失败:', error);
+                alert('启动 workflow 失败: ' + error.message);
+                isRunning = false;
+                document.getElementById('start-btn').disabled = false;
+                updateStatus('failed', '❌ 执行失败');
+                
+                if (ws) {
+                    ws.close();
+                }
+            }
+        }
+        
+        function handleWebSocketMessage(data) {
+            console.log('收到 WebSocket 消息:', data);
+            
+            switch (data.type) {
+                case 'workflow_started':
+                    console.log('Workflow 已开始');
+                    break;
+                    
+                case 'agent_started':
+                    handleAgentStarted(data.stage, data.agent);
+                    break;
+                    
+                case 'agent_progress':
+                    handleAgentProgress(data.stage, data.progress, data.message);
+                    break;
+                    
+                case 'agent_finished':
+                    handleAgentFinished(data.stage, data.agent, data.artifact);
+                    break;
+                    
+                case 'workflow_finished':
+                    handleWorkflowFinished(data.workflow);
+                    break;
+                    
+                case 'workflow_failed':
+                    handleWorkflowFailed(data.workflow, data.error);
+                    break;
+                    
+                default:
+                    console.log('未知消息类型:', data.type);
+            }
+        }
+        
+        function handleAgentStarted(stage, agent) {
+            const el = document.getElementById(`stage-${stage}`);
+            if (el) {
+                el.className = 'flow-stage running';
+                el.querySelector('.flow-status').textContent = '正在执行...';
+                
+                // 显示 detail 按钮
+                const detailBtn = document.getElementById(`detail-btn-${stage}`);
+                if (detailBtn) {
+                    detailBtn.style.display = 'inline-block';
+                }
+            }
+        }
+        
+        function handleAgentProgress(stage, progress, message) {
+            const el = document.getElementById(`stage-${stage}`);
+            if (el) {
+                el.querySelector('.bar').style.strokeDashoffset = 138 - (138 * progress / 100);
+                el.querySelector('.flow-progress-text').textContent = `${progress}%`;
+                el.querySelector('.flow-status').textContent = message || `处理中 ${progress}%`;
+                
+                // 更新详情弹窗中的进度（如果打开）
+                const progressInfo = document.getElementById(`progress-info-${stage}`);
+                const agentOutput = document.getElementById(`agent-output-${stage}`);
+                if (progressInfo && agentOutput) {
+                    progressInfo.innerHTML = `⏳ 处理中... ${progress}%`;
+                    agentOutput.innerHTML = `<pre>${message || 'Agent 正在执行...'}</pre>`;
+                }
+            }
+        }
+        
+        // 添加一个全局变量来跟踪审核完成
+        let agentCompletionPromises = {};
+        
+        function handleAgentFinished(stage, agent, artifact) {
+            const el = document.getElementById(`stage-${stage}`);
+            if (el) {
+                // 标准化 artifact 数据格式
+                const normalizedArtifact = normalizeArtifact(stage, artifact);
+                
+                // 保存产物
+                artifacts[stage] = normalizedArtifact;
+                
+                // 标记为成功
+                el.className = 'flow-stage success';
+                el.querySelector('.flow-status').textContent = '✅ 完成';
+                el.querySelector('.bar').style.strokeDashoffset = 0;
+                
+                // 更新标签页
+                document.getElementById(`tab-${stage}`).classList.add('has-content');
+                
+                // 如果当前选中的是这个阶段，更新显示
+                if (currentStage === stage) {
+                    showArtifact(stage);
+                }
+                
+                // 自动弹出产物展示弹窗
+                setTimeout(() => {
+                    showProductPopup(stage);
+                }, 300);
+            }
+        }
+        
+        // 标准化 artifact 数据格式
+        function normalizeArtifact(stage, artifact) {
+            if (!artifact) return {};
+            
+            // 如果已经是标准格式，直接返回
+            if (stage === 'code' && artifact.files && Array.isArray(artifact.files)) {
+                return artifact;
             }
             
-            // 完成
+            // 如果是字符串，尝试解析
+            if (typeof artifact === 'string') {
+                try {
+                    artifact = JSON.parse(artifact);
+                } catch (e) {
+                    // 不是 JSON，作为纯文本处理
+                    return { content: artifact };
+                }
+            }
+            
+            // 根据 stage 转换格式
+            switch(stage) {
+                case 'requirement':
+                    return {
+                        title: artifact.title || artifact.name || '需求标题',
+                        description: artifact.description || artifact.content || '',
+                        user_story: artifact.user_story || '',
+                        acceptance_criteria: artifact.acceptance_criteria || [],
+                        priority: artifact.priority || 'medium'
+                    };
+                    
+                case 'prd':
+                    if (artifact.content) {
+                        return { content: artifact.content };
+                    }
+                    // 如果是对象，转换为 Markdown
+                    let md = '';
+                    if (artifact.title) md += `# ${artifact.title}\n\n`;
+                    if (artifact.description) md += `${artifact.description}\n\n`;
+                    if (artifact.sections) {
+                        Object.entries(artifact.sections).forEach(([key, value]) => {
+                            md += `## ${key}\n${value}\n\n`;
+                        });
+                    }
+                    return { content: md || JSON.stringify(artifact, null, 2) };
+                    
+                case 'design':
+                    if (artifact.content) {
+                        return { content: artifact.content };
+                    }
+                    let designMd = '';
+                    if (artifact.title) designMd += `# ${artifact.title}\n\n`;
+                    if (artifact.architecture) designMd += `## 架构设计\n${artifact.architecture}\n\n`;
+                    if (artifact.database) designMd += `## 数据库设计\n${artifact.database}\n\n`;
+                    if (artifact.api) designMd += `## API 设计\n${artifact.api}\n\n`;
+                    return { content: designMd || JSON.stringify(artifact, null, 2) };
+                    
+                case 'code':
+                    if (artifact.files) return artifact;
+                    // 尝试从不同格式提取代码文件
+                    if (artifact.content) {
+                        return {
+                            files: [{ path: 'main.py', content: artifact.content }],
+                            dependencies: artifact.dependencies || [],
+                            instructions: artifact.instructions || '运行 main.py'
+                        };
+                    }
+                    return artifact;
+                    
+                case 'test':
+                    if (artifact.test_cases) return artifact;
+                    return {
+                        test_cases: artifact.cases || artifact.tests || [],
+                        results: artifact.results || { passed: 0, total: 0 },
+                        coverage: artifact.coverage || '0%'
+                    };
+                    
+                default:
+                    return artifact;
+            }
+        }
+        
+        function handleWorkflowFinished(workflow) {
+            console.log('Workflow 已完成');
             isRunning = false;
             document.getElementById('start-btn').disabled = false;
             updateStatus('completed', '✅ 执行完成');
             document.getElementById('workflow-info').textContent = 
                 `产物数量: ${Object.keys(artifacts).length}`;
+            
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+        
+        function handleWorkflowFailed(workflow, error) {
+            console.error('Workflow 失败:', error);
+            isRunning = false;
+            document.getElementById('start-btn').disabled = false;
+            updateStatus('failed', `❌ 执行失败: ${error}`);
+            alert('Workflow 执行失败: ' + error);
+            
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+        
+        function getSelectedProjectType() {
+            // 从页面中获取选中的项目类型
+            // 可以从 UI 元素中读取，或者使用默认值
+            const selector = document.getElementById('project-type-selector');
+            if (selector) {
+                return selector.value || 'calculator';
+            }
+            return 'calculator';
         }
 
         async function runStage(stage) {
@@ -2877,6 +3594,24 @@
             }
         }
 
+        function renderGenericContent(content, title = "内容") {
+            // 渲染通用内容（Markdown 或纯文本）
+            if (typeof content === 'string') {
+                // 简单的 Markdown 转换
+                let html = content
+                    .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+                    .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+                    .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+                    .replace(/\*\*(.*?)\*\*/gim, '<strong>$1</strong>')
+                    .replace(/\*(.*?)\*/gim, '<em>$1</em>')
+                    .replace(/```(\w+)?\n([\s\S]*?)```/gim, '<div class="code-block"><pre><code>$2</code></pre></div>')
+                    .replace(/`([^`]+)`/gim, '<code>$1</code>')
+                    .replace(/\n/gim, '<br>');
+                return `<div class="generic-content">${html}</div>`;
+            }
+            return '<pre>' + JSON.stringify(content, null, 2) + '</pre>';
+        }
+        
         function formatArtifact(stage, artifact) {
             if (stage === 'code') {
                 return `
