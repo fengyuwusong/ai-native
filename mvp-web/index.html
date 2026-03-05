@@ -3172,14 +3172,14 @@ ${artifact.test_cases.map(tc => `
             
             // 创建弹窗 HTML
             const popupHTML = `
-                <div class="product-popup-overlay" id="product-popup-overlay" onclick="closeProductPopup(event)">
+                <div class="product-popup-overlay" id="product-popup-overlay">
                     <div class="product-popup" onclick="event.stopPropagation()">
                         <div class="popup-header">
                             <div class="popup-title">
                                 <span style="font-size: 2rem">${std.icon}</span>
-                                <h2>${std.name} - 产物审核</h2>
+                                <h2>${std.name} - 产物审核（必须审核后才能继续）</h2>
                             </div>
-                            <button class="popup-close" onclick="closeProductPopup()">&times;</button>
+                            <button class="popup-close" id="popup-close-btn" style="opacity: 0.5; cursor: not-allowed;" disabled>&times;</button>
                         </div>
                         <div class="popup-body">
                             <div class="popup-content">
@@ -3295,12 +3295,19 @@ ${artifact.test_cases.map(tc => `
             `;
         }
         
-        // 关闭弹窗
-        function closeProductPopup(event) {
-            if (event && event.target !== document.getElementById('product-popup-overlay')) {
+        // 关闭弹窗（审核后）
+        function closeProductPopupAfterReview() {
+            const stage = currentPopupStage;
+            if (!stage) return;
+            
+            // 检查是否已审核
+            const review = reviewStatus[stage];
+            if (!review || review.status === 'pending') {
+                showToast('⚠️ 请先审核产物（通过或拒绝）', 'error');
                 return;
             }
             
+            // 关闭弹窗
             const overlay = document.getElementById('product-popup-overlay');
             if (overlay) {
                 overlay.style.animation = 'fadeIn 0.2s ease-out reverse';
@@ -3315,6 +3322,18 @@ ${artifact.test_cases.map(tc => `
             isEditMode = false;
         }
         
+        // 关闭弹窗（旧方法，保留向后兼容）
+        function closeProductPopup(event) {
+            // 不允许直接关闭，必须审核
+            if (event) {
+                showToast('⚠️ 请先审核产物（通过或拒绝）', 'error');
+                return;
+            }
+            
+            // 如果是从关闭按钮调用的，也检查审核状态
+            closeProductPopupAfterReview();
+        }
+        
         // 审核操作：通过
         function approveArtifact(stage) {
             reviewStatus[stage] = {
@@ -3327,6 +3346,20 @@ ${artifact.test_cases.map(tc => `
             
             // 更新弹窗中的审核状态
             updatePopupReviewStatus(stage);
+            
+            // 启用关闭按钮
+            const closeBtn = document.getElementById('popup-close-btn');
+            if (closeBtn) {
+                closeBtn.disabled = false;
+                closeBtn.style.opacity = '1';
+                closeBtn.style.cursor = 'pointer';
+                closeBtn.onclick = () => closeProductPopupAfterReview();
+            }
+            
+            // 2秒后自动关闭弹窗
+            setTimeout(() => {
+                closeProductPopupAfterReview();
+            }, 2000);
         }
         
         // 审核操作：拒绝
@@ -3341,6 +3374,20 @@ ${artifact.test_cases.map(tc => `
             
             // 更新弹窗中的审核状态
             updatePopupReviewStatus(stage);
+            
+            // 启用关闭按钮
+            const closeBtn = document.getElementById('popup-close-btn');
+            if (closeBtn) {
+                closeBtn.disabled = false;
+                closeBtn.style.opacity = '1';
+                closeBtn.style.cursor = 'pointer';
+                closeBtn.onclick = () => closeProductPopupAfterReview();
+            }
+            
+            // 2秒后自动关闭弹窗
+            setTimeout(() => {
+                closeProductPopupAfterReview();
+            }, 2000);
         }
         
         // 审核操作：重新生成
@@ -3352,7 +3399,7 @@ ${artifact.test_cases.map(tc => `
                 setTimeout(() => {
                     artifacts[stage] = MOCK_ARTIFACTS[stage]; // 重新加载 Mock 数据
                     
-                    // 重置审核状态
+                    // 重置审核状态（需要重新审核）
                     reviewStatus[stage] = {
                         status: 'pending',
                         decision: null,
@@ -3360,9 +3407,18 @@ ${artifact.test_cases.map(tc => `
                     };
                     saveReviewStatus();
                     
+                    // 禁用关闭按钮
+                    const closeBtn = document.getElementById('popup-close-btn');
+                    if (closeBtn) {
+                        closeBtn.disabled = true;
+                        closeBtn.style.opacity = '0.5';
+                        closeBtn.style.cursor = 'not-allowed';
+                        closeBtn.onclick = null;
+                    }
+                    
                     // 刷新弹窗
                     showProductPopup(stage);
-                    showToast('✅ 产物已重新生成', 'success');
+                    showToast('✅ 产物已重新生成，请重新审核', 'success');
                 }, 1500);
             }
         }
