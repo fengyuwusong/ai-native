@@ -353,7 +353,7 @@ def _call_llm_impl(prompt: str, system_prompt: str = "") -> str:
         import requests
         base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
         model = os.getenv("OLLAMA_MODEL", "llama2")
-        
+
         # Ollama API 调用
         response = requests.post(
             f"{base_url}/api/chat",
@@ -367,14 +367,38 @@ def _call_llm_impl(prompt: str, system_prompt: str = "") -> str:
             },
             timeout=60
         )
-        
+
         if response.status_code != 200:
             raise ValueError(f"Ollama API 调用失败: {response.status_code} - {response.text}")
-        
+
         return response.json()["message"]["content"]
-    
+
+    elif LLM_PROVIDER.startswith("zai/"):
+        # ZAI Provider 支持（通过 OpenAI 兼容 API）
+        from openai import OpenAI
+
+        model = LLM_PROVIDER  # zai/glm-5
+        api_key = os.getenv("ZAI_API_KEY")
+
+        if not api_key:
+            raise ValueError("ZAI_API_KEY 环境变量未设置")
+
+        client = OpenAI(
+            api_key=api_key,
+            base_url=os.getenv("ZAI_BASE_URL", "https://api.zukijourney.com/v1")
+        )
+
+        response = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": prompt}
+            ]
+        )
+        return response.choices[0].message.content
+
     else:
-        raise ValueError(f"不支持的 LLM_PROVIDER: {LLM_PROVIDER}。支持的 provider: mock, openai, anthropic, azure, gemini, ollama")
+        raise ValueError(f"不支持的 LLM_PROVIDER: {LLM_PROVIDER}。支持的 provider: mock, openai, anthropic, azure, gemini, ollama, zai/*")
 
 
 def call_llm(prompt: str, system_prompt: str = "") -> str:
